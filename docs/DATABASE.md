@@ -2,9 +2,9 @@
 
 | Metadata | Nilai |
 |---|---|
-| Versi | 1.2 |
+| Versi | 1.4 |
 | Status | Rancangan teknis untuk review |
-| Acuan | PRD v1.4, ARCHITECTURE v1.3, keputusan paket terbaru |
+| Acuan | PRD v1.6, ARCHITECTURE v1.5, keputusan paket terbaru |
 | DBMS | MySQL / InnoDB |
 
 ## 1. Tujuan dan konvensi
@@ -187,7 +187,7 @@ UQ(class_id,day_of_week,start_time), IDX(class_id,is_active). Tolak jadwal bentr
 | session_date | DATE | Tanggal pertemuan lokal |
 | scheduled_start_at | DATETIME | Snapshot waktu UTC |
 | scheduled_end_at | DATETIME | Snapshot waktu UTC |
-| late_after_at | DATETIME? | Batas terlambat setelah OD-03 |
+| late_after_at | DATETIME? | NULL saat planned; snapshot saat open dari waktu mulai jadwal + toleransi institusi 0–120 menit |
 | status | VARCHAR(16) | planned, open, closed |
 | token_hash | VARCHAR(255)? | Hash token enam digit |
 | opened_by | BIGINT? | FK users admin |
@@ -195,7 +195,7 @@ UQ(class_id,day_of_week,start_time), IDX(class_id,is_active). Tolak jadwal bentr
 | closed_by | BIGINT? | FK users admin |
 | closed_at | DATETIME? | UTC |
 
-UQ(schedule_id,session_date), IDX(session_date,status). Status planned adalah usulan teknis agar tagihan per pertemuan dapat dibuat sebelum sesi dibuka. Admin membuat pertemuan aktual terlebih dahulu, lalu membuka/menutup manual; tidak ada scheduler. Tidak mengubah tanggal atau jadwal sesi yang sudah memiliki invoice/snapshot. Tidak membuka kembali sesi closed pada MVP; koreksi melalui audit. Token dibuat saat open atau rotasi, ditampilkan hanya kepada admin dengan `Cache-Control: no-store`, tidak ada plaintext di database/log/broadcast. Rotasi hanya saat sesi aktif, langsung membatalkan token lama, dan dicatat pada `attendance_session_logs`.
+UQ(schedule_id,session_date), IDX(session_date,status). Status planned memungkinkan koreksi tanggal/jadwal sebelum open agar invoice per pertemuan dapat dibuat sebelum sesi dibuka. Admin membuka/menutup manual; tidak ada scheduler. Saat open, hitung `late_after_at` dari waktu mulai jadwal + toleransi pengaturan institusi dan buat snapshot peserta; perubahan pengaturan, membership, atau template jadwal tidak mengubah sesi yang sudah open. Sesi open/closed mempertahankan snapshot jadwal dan sesi closed tidak dibuka kembali pada MVP. Token dibuat saat open atau rotasi, ditampilkan hanya kepada admin dengan `Cache-Control: no-store`, tidak ada plaintext di database/log/broadcast. Rotasi hanya saat sesi aktif, langsung membatalkan token lama, dan dicatat pada `attendance_session_logs`.
 
 ### 3.12 attendance_session_logs
 
@@ -218,16 +218,21 @@ IDX(attendance_session_id,occurred_at). Append-only. Tidak menyimpan token plain
 | program_name_snapshot | VARCHAR(150) | Nama program saat tagihan dibuat |
 | amount | DECIMAL(12,2) | Snapshot harga |
 | coverage_key | VARCHAR(100) | Identitas cakupan deterministik |
+| active_coverage_key | VARCHAR(100)? GENERATED STORED | `coverage_key` bila status `issued`, NULL bila `void` |
 | attendance_session_id | BIGINT? | FK attendance_sessions, khusus meeting |
 | billing_month | DATE? | Tanggal 1 bulan lokal, khusus monthly |
 | package_start_on | DATE? | Khusus package |
 | package_end_on | DATE? | Batas akhir inklusif, khusus package |
 | package_meetings | INT UNSIGNED? | Snapshot kuota paket |
+| status | VARCHAR(16) | issued, void; default issued |
 | issued_at | DATETIME | UTC |
-| due_on | DATE? | Opsional, menunggu kebijakan jatuh tempo |
+| due_on | DATE? | Opsional; bukan syarat tambahan absensi bila invoice lunas |
 | created_by | BIGINT | FK users admin |
+| voided_by | BIGINT? | FK users admin |
+| voided_at | DATETIME? | UTC |
+| void_reason | TEXT? | Wajib saat invoice void |
 
-UQ(enrollment_id,coverage_key), IDX(enrollment_id,billing_type), IDX(issued_at). Status lunas diturunkan dari keberadaan payments valid; jangan simpan status kedua yang dapat tidak sinkron. coverage_key dibentuk server: `meeting:{session_id}`, `monthly:YYYY-MM`, `package:{start_date}`. Kolom cakupan jenis lain harus NULL. Periksa sesi meeting berasal dari program enrollment. Tolak rentang paket tumpang tindih pada enrollment yang sama dengan lock enrollment. Untuk paket, usulan awal tanggal mulai dipilih admin, akhir = mulai + validity_days - 1; kuota dan tanggal snapshot tidak berubah saat harga program berubah. Periode dan cakupan tidak boleh diedit setelah pembayaran. Kebijakan koreksi invoice belum ditetapkan (OD-10); jangan menyediakan delete bebas.
+UQ(enrollment_id,active_coverage_key), IDX(enrollment_id,billing_type), IDX(issued_at). `active_coverage_key` adalah generated value yang berisi `coverage_key` saat status `issued`, NULL saat `void`, sehingga invoice pengganti dapat dibuat setelah void tanpa duplikasi invoice valid. Status pembayaran diturunkan dari keberadaan payments valid; status invoice void tetap mengalahkan status lunas. coverage_key dibentuk dan divalidasi server: `meeting:{session_id}`, `monthly:YYYY-MM`, `package:{start_date}`. Kolom cakupan jenis lain harus NULL. Periksa sesi meeting berasal dari program enrollment. Tolak rentang paket aktif tumpang tindih pada enrollment yang sama dengan lock enrollment; paket baru hanya setelah habis, kedaluwarsa, atau ditutup admin dengan alasan/audit dan kuota tidak dipindahkan. Tanggal mulai paket dipilih admin, akhir = mulai + validity_days - 1 secara inklusif. Harga, kuota, masa berlaku dan cakupan snapshot tidak berubah saat program berubah. Invoice terbit tidak diedit; invoice salah di-void dengan alasan/audit lalu diterbitkan ulang. Invoice lunas hanya dapat di-void setelah payment valid terkait di-void secara terkontrol. Jangan menyediakan delete bebas.
 
 ### 3.14 payments
 
@@ -239,6 +244,7 @@ UQ(enrollment_id,coverage_key), IDX(enrollment_id,billing_type), IDX(issued_at).
 | method | VARCHAR(16) | cash, transfer |
 | paid_at | DATETIME | Waktu pembayaran aktual |
 | recorded_by | BIGINT | FK users admin |
+| reference_number | VARCHAR(100)? | Nomor referensi transfer; hanya relevan untuk transfer |
 | note | TEXT? | Catatan |
 | status | VARCHAR(16) | valid, void |
 | voided_by | BIGINT? | FK users admin |
@@ -246,7 +252,7 @@ UQ(enrollment_id,coverage_key), IDX(enrollment_id,billing_type), IDX(issued_at).
 | void_reason | TEXT? | Wajib saat void |
 | active_invoice_id | BIGINT? GENERATED STORED | CASE WHEN status='valid' THEN invoice_id ELSE NULL END |
 
-UQ(active_invoice_id), IDX(invoice_id,status), IDX(paid_at,status), IDX(method,paid_at). MySQL memperbolehkan beberapa NULL pada unique index, sehingga pembayaran batal tersimpan dan satu pengganti valid dapat dibuat. Tidak ada pembayaran sebagian/cicilan. Payment void bukan penghapusan dan bukan pengembalian uang otomatis. Bukti transfer belum disepakati; jangan menambahkan upload tanpa review OD-10.
+UQ(active_invoice_id), IDX(invoice_id,status), IDX(paid_at,status), IDX(method,paid_at). MySQL memperbolehkan beberapa NULL pada unique index, sehingga pembayaran batal tersimpan dan satu pengganti valid dapat dibuat. `amount` wajib sama dengan invoice; tidak ada pembayaran sebagian/cicilan. Payment void bukan penghapusan dan bukan pengembalian uang otomatis. Tidak ada upload bukti transfer; hanya reference_number dan note opsional.
 
 ### 3.15 attendances
 
@@ -263,7 +269,7 @@ UQ(active_invoice_id), IDX(invoice_id,status), IDX(paid_at,status), IDX(method,p
 | payment_id | BIGINT? | FK payments, bukti pelunasan saat absensi |
 | recorded_by | BIGINT? | FK users admin untuk input manual |
 
-UQ(attendance_session_id,student_id), IDX(student_id,status), IDX(attendance_session_id,status), IDX(invoice_id,status). Pending adalah representasi teknis snapshot, bukan status kehadiran final. Saat open, buat pending untuk anggota aktif yang berhak secara akademik; pelunasan diperiksa saat submit. Penutupan mengubah pending menjadi absent untuk peserta snapshot; jangan timpa izin/sakit/hadir. Pengecualian admin untuk siswa di luar snapshot membutuhkan kebijakan OD-08; default jangan menambah diam-diam. Invoice/payment wajib untuk self present/late dan harus cocok dengan enrollment/sesi; admin override dapat NULL dengan audit. Pembatalan pembayaran tidak mengubah sejarah hadir. Pending tidak dihitung sebagai Alpa sebelum close.
+UQ(attendance_session_id,student_id), IDX(student_id,status), IDX(attendance_session_id,status), IDX(invoice_id,status). Pending adalah representasi teknis snapshot, bukan status kehadiran final. Saat open, buat pending untuk anggota aktif yang berhak secara akademik; siswa yang baru ditambahkan masuk sesi berikutnya. Siswa inactive tetap ditolak saat submit walaupun ada di snapshot. Pelunasan diperiksa saat submit. Penutupan mengubah pending menjadi absent untuk peserta snapshot; jangan timpa status final. Pengecualian admin untuk siswa di luar snapshot wajib alasan dan audit, serta tidak melewati validasi pembayaran, status siswa, atau kuota paket. Invoice/payment wajib untuk self present/late dan harus cocok dengan enrollment/sesi; admin override dapat NULL dengan audit. Pembatalan pembayaran tidak mengubah sejarah hadir. Pending tidak dihitung sebagai Alpa sebelum close.
 
 ### 3.16 attendance_logs
 
@@ -361,8 +367,8 @@ Kardinalitas payments adalah riwayat 0..N per invoice, tetapi maksimal satu vali
 
 - Admin membuat invoice manual, tidak ada cron atau payment gateway. Tagihan per pertemuan merujuk sesi aktual, per bulan menggunakan bulan tanggal sesi lokal, per paket menggunakan rentang tanggal dan kuota snapshot.
 - Paket menggunakan dua batas sekaligus: jumlah pertemuan dan masa berlaku. Jika salah satunya habis, absensi mandiri berikutnya ditolak. Siswa boleh mengikuti beberapa kelas dalam program yang sama, tetapi tagihan program tidak digandakan karena jumlah kelas.
-- Usulan teknis untuk review: satu sesi hadir/terlambat mengonsumsi satu kuota; izin, sakit, alpa tidak mengonsumsi. Satu kuota dihitung dari attendance berstatus present/late yang tertaut invoice paket, tidak menggunakan counter terpisah. Admin override tanpa invoice tidak mengurangi kuota paket; koreksi yang mengubah status dapat mengubah konsumsi dan harus diaudit. Jika paket semestinya dihitung berdasarkan sesi terjadwal, ubah aturan ini sebelum implementasi.
-- Paket baru tidak tumpang tindih pada enrollment yang sama; jika kuota habis lebih awal, usulan memungkinkan pembelian baru setelah paket lama ditutup secara administratif. Mekanisme penutupan awal/renewal belum final; jangan implementasikan sendiri tanpa persetujuan. Masa berlaku dihitung dari tanggal mulai yang ditentukan admin, bukan tanggal konfirmasi transfer (usulan).
+- Hadir/terlambat mengonsumsi satu kuota per pertemuan; pending, izin, sakit dan alpa tidak mengonsumsi. Konsumsi dihitung dari attendance valid yang tertaut invoice paket, bukan counter terpisah. Koreksi yang mengubah status dilakukan atomik dan dapat mengubah konsumsi dengan audit. Admin override tanpa invoice tidak mengurangi kuota.
+- Paket aktif tidak tumpang tindih pada enrollment yang sama. Paket baru hanya setelah paket lama habis, kedaluwarsa, atau ditutup admin dengan alasan/audit; sisa kuota tidak dipindahkan. Masa berlaku dimulai dari tanggal mulai yang ditentukan admin.
 - Siswa boleh login saat belum lunas; hanya absensi mandiri pada cakupan terkait dibatasi. Invoice belum ada, belum lunas, paket kedaluwarsa/habis, atau payment void semuanya tidak memberi hak absensi baru.
 - Laporan pemasukan berdasarkan payments valid dan paid_at; pembatalan ditampilkan terpisah. Kuitansi void ditandai batal. Jangan menghapus absensi sebelumnya karena pembayaran batal.
 
@@ -375,17 +381,18 @@ Gunakan urutan lock konsisten: akun/siswa bila diperlukan → sesi (jika terkait
 | Pendaftaran | UQ email; akun pending dan pengajuan atomik |
 | Approval | Lock akun/registration; validasi pending, buat siswa dan penempatan atomik; UQ student_number |
 | Penempatan | Lock enrollment; validasi kelas satu program, UQ membership |
-| Buat invoice | Lock enrollment (dan sesi jika meeting); validasi cakupan, snapshot harga, UQ coverage |
-| Konfirmasi pembayaran | Lock enrollment dan invoice; cek tidak ada valid payment; nominal dari invoice; insert payment dan log atomik |
-| Void pembayaran | Lock enrollment dan invoice; cek valid; update status, alasan dan log atomik |
-| Open sesi | Lock sesi; validasi jadwal/status; buat token dan snapshot peserta dalam transaksi |
+| Buat invoice | Lock enrollment (dan sesi jika meeting); validasi cakupan, snapshot harga, UQ active coverage |
+| Konfirmasi pembayaran | Lock enrollment dan invoice; cek invoice issued dan tidak ada valid payment; nominal dari invoice; insert payment dan log atomik |
+| Void pembayaran | Lock enrollment dan invoice; cek valid; update status, actor, alasan dan log atomik; invoice kembali unpaid bila perlu |
+| Void invoice/reissue | Lock enrollment dan invoice/payment terkait; pastikan payment valid sudah di-void bila invoice lunas; void dengan alasan/audit lalu buat invoice pengganti atomik |
+| Open sesi | Lock sesi; validasi jadwal/status; snapshot `late_after_at`, token dan peserta dalam transaksi |
 | Submit absensi | Lock akun/sesi/enrollment/invoice; validasi aktif, snapshot/keanggotaan, pembayaran, token, kuota dan pending; update attendance satu kali |
-| Close sesi | Lock sesi; isi pending menjadi absent, tutup sesi atomik |
+| Close sesi | Lock sesi; isi pending menjadi absent, pertahankan status final, tutup sesi atomik |
 | Koreksi | Lock sesi dan enrollment/invoice terkait; validasi status dan aturan kuota; audit sebelum/sesudah atomik |
 
-Lock enrollment pada semua konsumsi kuota dan perubahan pembayaran terkait agar dua sesi bersamaan tidak menghabiskan kuota yang sama. Gunakan pembacaan terkunci untuk keputusan kelayakan setelah lock (hindari snapshot transaksi usang). Untuk snapshot, tentukan roster konsisten dan urutan lock perubahan keanggotaan sebelum implementasi; uji race penonaktifan, perubahan membership, void vs submit dan close vs submit pada MySQL sungguhan.
+Lock enrollment pada semua konsumsi kuota dan perubahan pembayaran terkait agar dua sesi bersamaan tidak menghabiskan kuota yang sama. Gunakan pembacaan terkunci untuk keputusan kelayakan setelah lock (hindari snapshot transaksi usang). Open membuat roster snapshot dalam transaksi; submit, koreksi, dan close mengunci sesi secara konsisten sehingga check-in setelah close atau koreksi yang bertabrakan ditolak/ditangani deterministik. Uji race penonaktifan, perubahan membership, void vs submit dan close vs submit pada MySQL sungguhan.
 
-Nomor induk/invoice/kuitansi dibuat server dengan identifier unik (misalnya ULID dengan prefix) atau sequence yang aman terhadap konkurensi; format final belum disepakati. Jangan gunakan COUNT()+1. Event Reverb dipicu setelah commit, bukan sebelum; worker dan event tidak menjadi sumber data. Retry HTTP setelah timeout harus membaca state terbaru terlebih dahulu.
+Nomor induk/invoice/kuitansi dibuat server dengan identifier unik (misalnya ULID dengan prefix) atau sequence yang aman terhadap konkurensi; jangan gunakan COUNT()+1. Event Reverb dipicu setelah commit, bukan sebelum; worker dan event tidak menjadi sumber data. Retry HTTP setelah timeout harus membaca state terbaru terlebih dahulu.
 
 ## 7. Urutan migration
 
@@ -416,6 +423,6 @@ Seeder hanya data dummy untuk development/testing. Admin awal dibuat melalui per
 
 ## 9. Keputusan terbuka dan sinkronisasi dokumen
 
-Keputusan terbaru: paket wajib memiliki jumlah pertemuan dan masa berlaku; siswa dinonaktifkan tanpa penghapusan rutin. Perbarui PRD OD-09 agar mencatat keputusan tersebut, tetapi sisakan subdetail yang belum diputuskan. Rancangan ini mengusulkan status planned, snapshot pending, satu enrollment berkelanjutan, periode paket inklusif, konsumsi berdasarkan hadir/terlambat, dan larangan paket tumpang tindih. Ini keputusan desain yang perlu review, bukan persetujuan produk yang sudah diberikan.
+Keputusan terbaru: paket wajib memiliki jumlah pertemuan dan masa berlaku; siswa dinonaktifkan tanpa penghapusan rutin. DEC-003 memfinalisasi coverage key, periode kalender, kuota, masa berlaku, renewal, konsumsi, void/reissue, pembayaran pengganti dan kuitansi. Status planned, snapshot pending, satu enrollment berkelanjutan, periode paket inklusif, konsumsi berdasarkan hadir/terlambat, dan larangan paket tumpang tindih kini menjadi aturan yang disepakati.
 
-DEC-001 menyelesaikan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara, reset admin-assisted, dan token absensi. OD-03 batas terlambat; OD-07 kapasitas; OD-08 perubahan roster/pengecualian jadwal dan siapa yang dihitung Alpa ketika belum bayar; OD-09 renewal dini, jatuh tempo, konsumsi kuota dan awal paket; OD-10 koreksi invoice, bukti transfer, kuitansi tetap terbuka. Finalisasi sebelum migration/fitur terdampak. API_SPEC harus mengacu skema ini setelah review. Konflik dengan PRD/ARCHITECTURE harus diselesaikan sebelum coding; jangan diam-diam mengubah scope.
+DEC-001 menyelesaikan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara, reset admin-assisted, dan token absensi. DEC-002 menyelesaikan toleransi keterlambatan, snapshot roster, perubahan jadwal, pengecualian admin, dan penutupan sesi. DEC-003 menyelesaikan coverage key, periode paket/bulanan, konsumsi kuota, renewal, bukti transfer, kuitansi, void, koreksi invoice dan pembayaran pengganti. OD-07 kapasitas tetap terbuka. Finalisasi sebelum migration/fitur terdampak. API_SPEC harus mengacu skema ini setelah review. Konflik dengan PRD/ARCHITECTURE harus diselesaikan sebelum coding; jangan diam-diam mengubah scope.

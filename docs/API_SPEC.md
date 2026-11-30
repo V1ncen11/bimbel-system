@@ -2,9 +2,9 @@
 
 | Metadata | Nilai |
 |---|---|
-| Versi | 1.1 |
+| Versi | 1.4 |
 | Status | Rancangan kontrak untuk review |
-| Acuan | PRD v1.4, ARCHITECTURE v1.3, DATABASE v1.2 |
+| Acuan | PRD v1.6, ARCHITECTURE v1.5, DATABASE v1.4 |
 | Bahasa | Indonesia; identifier bahasa Inggris |
 
 ## 1. Konvensi umum
@@ -82,7 +82,7 @@ Contoh respons sukses:
 ```json
 {"data":{"id":90,"attendance_session_id":12,"status":"present","checked_in_at":"2026-11-30T08:01:00Z"},"message":"Absensi berhasil."}
 ```
-Token wajib string supaya nol di awal terjaga. Backend memvalidasi akun, roster/kelas dan enrollment aktif, sesi open, token, pelunasan cakupan, kuota dan duplikasi dalam transaksi sesuai DATABASE.md. `can_check_in` hanya petunjuk UI, bukan otorisasi. Row pending sudah ada sejak sesi open; submit memperbarui row, bukan membuat duplikat. Pending bukan Alpa. Status present/late tergantung OD-03; aturan konsumsi kuota menunggu review. Jangan mengirim token/hash, data siswa lain, atau data pembayaran milik orang lain. Bila status pembayaran berubah, refetch sesi aktif dan invoice.
+Token wajib string supaya nol di awal terjaga. Backend memvalidasi akun, roster/kelas dan enrollment aktif, sesi open, token, pelunasan cakupan, kuota dan duplikasi dalam transaksi sesuai DATABASE.md. Siswa inactive tetap ditolak walaupun ada di snapshot; pengecualian admin wajib alasan/audit dan tidak melewati validasi pembayaran, status, atau kuota. `can_check_in` hanya petunjuk UI, bukan otorisasi. Row pending sudah ada sejak sesi open; submit memperbarui row, bukan membuat duplikat. Pending bukan Alpa. Status tepat pada `late_after_at` adalah present; setelah melewati batas menjadi late. Batas dihitung dari waktu mulai jadwal dan disnapshot saat open. Jangan mengirim token/hash, data siswa lain, atau data pembayaran milik orang lain. Bila status pembayaran berubah, refetch sesi aktif dan invoice.
 
 ## 5. Admin — pengguna dan pendaftaran (FR-A01–04)
 
@@ -146,7 +146,7 @@ Contoh open response (dummy, khusus admin):
 ```json
 {"data":{"id":12,"status":"open","token":"048261"},"message":"Sesi absensi dibuka."}
 ```
-planned adalah usulan teknis DATABASE agar invoice per pertemuan dapat dibuat sebelum open. Open membuat snapshot pending; close atomik; sesi closed tidak dibuka kembali pada MVP. Tidak mengubah tanggal/schedule sesi yang sudah mempunyai invoice/snapshot. Token plaintext tidak tersimpan/log/broadcast, response open dan rotate menggunakan `Cache-Control: no-store`. Rotasi hanya saat sesi open, langsung membatalkan token lama, tidak mengubah attendance yang sudah tercatat, dan menulis `attendance_session_logs`. Koreksi status final present,late,excused,sick,absent; pending bukan status koreksi bebas. Admin override dicatat dengan reason dan audit; penanganan siswa di luar snapshot, batas late, waktu koreksi, invoice/kuota pada koreksi masih perlu keputusan OD-03/08/09. Summary: total, pending, present, late, excused, sick, absent. Validasi ID attendance memang milik sesi.
+Planned dapat dikoreksi tanggal/jadwal sebelum open. Open menyimpan `late_after_at` dari waktu mulai jadwal + toleransi institusi 0–120 menit dan membuat snapshot roster; perubahan membership atau jadwal rutin hanya berlaku untuk sesi berikutnya. Close atomik; sesi open/closed mempertahankan snapshot dan sesi closed tidak dibuka kembali pada MVP. Token plaintext tidak tersimpan/log/broadcast, response open dan rotate menggunakan `Cache-Control: no-store`. Rotasi hanya saat sesi open, langsung membatalkan token lama, tidak mengubah attendance yang sudah tercatat, dan menulis `attendance_session_logs`. Koreksi status final present,late,excused,sick,absent; pending bukan status koreksi bebas. Admin override/pengecualian siswa di luar roster dicatat dengan reason dan audit, tetapi validasi pembayaran, status siswa, dan kuota tetap berlaku. Summary: total, pending, present, late, excused, sick, absent. Validasi ID attendance memang milik sesi.
 
 ## 8. Admin — tagihan dan pembayaran (FR-A21–24)
 
@@ -162,19 +162,21 @@ planned adalah usulan teknis DATABASE agar invoice per pertemuan dapat dibuat se
 | GET | /admin/payments/{id}/logs | Audit pembayaran |
 | GET | /admin/payments/{id}/receipt | PDF kuitansi |
 
+Endpoint pembayaran menerima `method`, `paid_at`, `reference_number` untuk transfer, dan `note` opsional; nominal selalu diambil dari invoice. Endpoint receipt mengembalikan PDF template tetap untuk pembayaran valid maupun histori VOID.
+
 Contoh create invoice bulanan:
 ```json
 {"enrollment_id":17,"billing_month":"2026-11-01"}
 ```
-Untuk meeting kirim attendance_session_id; untuk package kirim package_start_on (usulan tanggal mulai admin). Jenis biaya diambil dari program; jangan mengirim amount, invoice_number, coverage_key, package_end_on atau package_meetings dari client. due_on hanya jika kebijakan OD-09 disetujui. Server memvalidasi cakupan, snapshot harga dan kuota, UQ enrollment/coverage. Invoice status `paid` jika ada payment valid, selain itu `unpaid`. Contoh resource:
+Untuk meeting kirim attendance_session_id; untuk package kirim package_start_on yang ditentukan admin. Jenis biaya diambil dari program; jangan mengirim amount, invoice_number, coverage_key, package_end_on atau package_meetings dari client. `billing_month` harus bulan kalender Asia/Jakarta. `due_on` opsional dan tidak menjadi syarat tambahan absensi bila invoice lunas. Server membuat dan memvalidasi coverage key, snapshot harga/cakupan, menghitung akhir paket inklusif, memvalidasi sisa kuota dan UQ enrollment/active coverage. Invoice berstatus `void` tidak dapat dibayar; invoice issued berstatus `paid` jika ada payment valid, selain itu `unpaid`. Invoice salah dibatalkan dengan alasan/audit lalu diterbitkan ulang; invoice lunas hanya setelah payment valid terkait dibatalkan secara terkontrol. Contoh resource:
 ```json
 {"data":{"id":25,"invoice_number":"INV-EXAMPLE","enrollment_id":17,"billing_type":"monthly","program_name_snapshot":"Bimbel SMA","amount":"250000.00","billing_month":"2026-11-01","status":"unpaid"}}
 ```
 Contoh pembayaran:
 ```json
-{"method":"cash","paid_at":"2026-11-30T08:00:00Z","note":"Diterima admin"}
+{"method":"cash","paid_at":"2026-11-30T08:00:00Z","reference_number":null,"note":"Diterima admin"}
 ```
-Server mengambil nominal invoice, lock enrollment/invoice, cek payment valid, simpan payment dan log atomik. Tidak menerima pembayaran parsial, cicilan atau nominal client. Void membutuhkan alasan, bukan refund otomatis; invoice kembali unpaid bila tidak ada payment valid. Payment pengganti boleh dicatat setelah void; riwayat tetap. Tidak ada endpoint delete transaksi atau edit nominal invoice bebas. OD-10 koreksi invoice/bukti transfer dan detail kuitansi belum final. Tidak ada payment gateway, upload bukti siswa, atau scheduler tagihan. Paket habis/expired memblokir check-in; renewal dini dan konsumsi kuota masih menunggu keputusan. Pembatalan tidak menghapus absensi historis.
+Server mengambil nominal invoice, lock enrollment/invoice, cek invoice issued dan tidak ada payment valid, simpan payment dan log atomik. Tidak menerima pembayaran parsial, cicilan, nominal client, payment gateway, atau upload bukti transfer. Untuk transfer, reference_number dan note opsional. Void pembayaran membutuhkan actor, waktu, alasan dan audit, bukan refund otomatis; invoice kembali unpaid bila tidak ada payment valid. Payment pengganti dicatat sebagai transaksi baru setelah void; riwayat tetap. Tidak ada endpoint delete transaksi atau edit nominal invoice bebas. Invoice replacement memakai void invoice dengan alasan/audit; tidak ada penghapusan histori absensi. Paket habis/expired memblokir check-in dan sisa kuota tidak dipindahkan ke paket baru.
 
 ## 9. Admin — laporan dan pengaturan (FR-A12/13/16/17/25–27)
 
@@ -187,7 +189,7 @@ Server mengambil nominal invoice, lock enrollment/invoice, cek payment valid, si
 | GET | /admin/institution | Data pengaturan lembaga |
 | PATCH | /admin/institution | name,description,address,phone,email |
 
-Laporan attendance menggunakan session_date lokal; pending terpisah dari Alpa. Finance menggunakan paid_at, status valid untuk pemasukan; void terpisah. Ringkasan dan ekspor menggunakan query filter yang sama. Jika perlu ringkasan tagihan, tampilkan terpisah dari pemasukan; jangan mencampur periode issued_at dan paid_at tanpa label. Respons laporan list memiliki `summary` selain data/meta/links. PDF Content-Type application/pdf, XLSX application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, Content-Disposition attachment dengan nama file aman. Proteksi akses dan formula injection Excel. Jangan URL file publik permanen. Batas rentang ekspor dan format kuitansi menunggu review. Frontend menangani JSON error walaupun meminta file.
+Laporan attendance menggunakan session_date lokal; pending terpisah dari Alpa. Finance menggunakan paid_at, payment valid untuk pemasukan; void dan invoice void dipisahkan. Kuitansi PDF template tetap memuat nomor unik, identitas lembaga/siswa, program, cakupan, nominal, metode, tanggal pembayaran dan status valid/VOID; hanya pembayaran valid yang menerbitkan kuitansi. Ringkasan dan ekspor menggunakan query filter yang sama. Jika perlu ringkasan tagihan, tampilkan terpisah dari pemasukan; jangan mencampur periode issued_at dan paid_at tanpa label. Respons laporan list memiliki `summary` selain data/meta/links. PDF Content-Type application/pdf, XLSX application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, Content-Disposition attachment dengan nama file aman. Proteksi akses dan formula injection Excel. Jangan URL file publik permanen. Frontend menangani JSON error walaupun meminta file.
 
 ## 10. Error code dan status HTTP
 
@@ -256,7 +258,7 @@ Payload contoh `{"session_id":12,"occurred_at":"2026-11-30T08:01:00Z"}`. Registr
 - Uji login, CSRF, expiry password sementara 24 jam, ganti password wajib, akses terbatas pending/rejected, role, ownership untuk setiap endpoint dan channel.
 - Uji pendaftaran/approval bersamaan, kelas lintas program, duplikasi jadwal/membership; inactive tidak menghapus sejarah.
 - Uji tagihan meeting/monthly/package; snapshot harga, cakupan salah, duplikasi, pembayaran penuh saja, void dan audit.
-- Uji check-in tanpa pelunasan, paket habis/kedaluwarsa, token salah, batas lima percobaan per menit per siswa-sesi, rotasi token, sesi closed, duplicate, race close/void/kuota terakhir menggunakan MySQL target.
+- Uji check-in tanpa pelunasan, paket habis/kedaluwarsa, token salah, batas lima percobaan per menit per siswa-sesi, rotasi token, sesi closed, duplicate, batas waktu tepat/selewat `late_after_at`, perubahan membership/jadwal setelah open, pengecualian roster, serta race check-in/koreksi/close menggunakan MySQL target.
 - Uji ekspor filter sama dan akses lintas siswa ditolak; file MIME dan Excel formula injection.
 - Uji loading/disabled, input dipertahankan pada gagal, timeout reconciliation, no artificial delay.
 - Uji event sesudah commit, akses channel salah ditolak, reconnect refetch, queue gagal tanpa menghilangkan data REST.
@@ -266,4 +268,4 @@ DEC-001: approval siswa di bawah umur wajib memeriksa verifikasi wali manual mel
 
 ## 13. Keputusan terbuka dan sinkronisasi
 
-Kontrak ini merupakan usulan teknis, bukan implementasi yang telah diuji. DEC-001 telah menetapkan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara 24 jam, reset admin-assisted, dan token absensi dengan rate limit/rotasi. Sebelum task terdampak, selesaikan OD-03 keterlambatan, OD-07 kapasitas, OD-08 roster/Alpa belum bayar, OD-09 jatuh tempo/awal paket/konsumsi dan renewal dini, OD-10 koreksi invoice/bukti transfer/kuitansi. Paket dengan kuota sekaligus masa berlaku sudah disepakati; catat keputusan di PRD saat sinkronisasi berikutnya. Nama endpoint, pagination default, channel admin.dashboard, method aksi dan kode error adalah keputusan desain yang diusulkan di dokumen ini. Tidak menambah fitur di luar PRD. Versi framework belum ditetapkan. Jangan coding bagian yang masih bergantung keputusan terbuka sebelum review; bila kontrak berubah perbarui dokumen dan task terkait dalam commit yang sama.
+Kontrak ini merupakan usulan teknis, bukan implementasi yang telah diuji. DEC-001 telah menetapkan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara 24 jam, reset admin-assisted, dan token absensi dengan rate limit/rotasi. DEC-002 telah menetapkan toleransi keterlambatan dan snapshot roster/jadwal. DEC-003 telah menetapkan coverage key, periode paket/bulanan, konsumsi kuota, renewal, bukti transfer, kuitansi, void, koreksi invoice dan pembayaran pengganti. Sebelum task terdampak, selesaikan OD-07 kapasitas. Nama endpoint, pagination default, channel admin.dashboard, method aksi dan kode error adalah keputusan desain yang diusulkan di dokumen ini. Tidak menambah fitur di luar PRD. Versi framework belum ditetapkan. Jangan coding bagian yang masih bergantung keputusan terbuka sebelum review; bila kontrak berubah perbarui dokumen dan task terkait dalam commit yang sama.

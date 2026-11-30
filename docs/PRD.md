@@ -3,7 +3,7 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.4 |
+| Versi | 1.6 |
 | Status | Acuan MVP — menunggu peninjauan keputusan terbuka |
 | Platform | Aplikasi web responsif |
 | Model sistem | Single-tenant |
@@ -128,7 +128,7 @@ Aturan:
 - Admin membagikan token kepada peserta yang berhak melalui cara terpisah. Absensi berbasis token tidak membuktikan kehadiran fisik.
 - Pembukaan, penutupan dan pencatatan absensi harus menangani permintaan bersamaan secara konsisten.
 - Koreksi admin mencatat admin yang bertanggung jawab, alasan, waktu serta status lama dan baru.
-- Kelayakan siswa dalam laporan historis tidak boleh berubah secara retroaktif ketika keanggotaan kelas berubah. Usulan teknis: simpan snapshot daftar siswa yang berhak saat sesi dibuka.
+- Kelayakan siswa dalam laporan historis tidak boleh berubah secara retroaktif ketika keanggotaan kelas berubah. Simpan snapshot daftar siswa yang berhak saat sesi dibuka. Perubahan membership berlaku mulai sesi berikutnya; pengecualian siswa di luar snapshot hanya dapat dicatat admin dengan alasan dan audit tanpa melewati validasi pembayaran, status siswa, atau kuota paket.
 - MVP tidak memerlukan scheduler atau cron untuk membuka/menutup sesi otomatis.
 
 Status kehadiran:
@@ -141,7 +141,7 @@ Status kehadiran:
 | Sakit | Ketidakhadiran karena sakit yang dicatat admin |
 | Alpa | Ketidakhadiran tanpa keterangan, ditetapkan saat sesi ditutup atau melalui koreksi admin |
 
-Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memiliki catatan absensi selama sesi terbuka, bukan status akhir ketidakhadiran. Batas keterlambatan yang tepat masih merupakan keputusan terbuka.
+Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memiliki catatan absensi selama sesi terbuka, bukan status akhir ketidakhadiran. Toleransi keterlambatan default 15 menit dan dapat diubah admin melalui pengaturan institusi dalam rentang 0–120 menit; tidak ada konfigurasi khusus per sesi. Batas dihitung dari waktu mulai jadwal belajar, disnapshot sebagai `late_after_at` saat sesi dibuka, dan menggunakan waktu server. Tepat pada batas tetap Hadir; setelah melewati batas menjadi Terlambat.
 
 ### 4.4 Laporan
 
@@ -166,11 +166,14 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 ### 4.6 Tagihan dan Pembayaran Manual
 
 - Admin membuat tagihan manual untuk kepesertaan program; harga mengikuti harga program saat pembuatan dan disimpan sebagai snapshot. Perubahan harga tidak mengubah tagihan lama.
-- Biaya per pertemuan mencakup pertemuan tertentu, biaya bulanan mencakup bulan terkait, dan biaya paket mencakup masa atau jatah paket yang berlaku. Detail batas paket, identitas pertemuan dan periode ditetapkan sebelum implementasi.
-- Tidak ada cicilan atau pembayaran sebagian. Status tagihan hanya Belum Lunas dan Lunas. Pembayaran dilakukan tunai atau transfer di luar aplikasi; admin mengonfirmasi pembayaran penuh dengan nominal tagihan.
-- Satu tagihan hanya memiliki satu pembayaran valid; pembayaran ulang, nominal berbeda, dan tagihan duplikat untuk cakupan yang sama ditolak. Pencatatan wajib atomik.
-- Pembatalan pembayaran oleh admin memerlukan alasan, pelaku dan waktu; riwayat tidak dihapus. Status tagihan kembali Belum Lunas jika tidak ada pembayaran valid. Pembayaran pengganti dapat dicatat setelah pembatalan.
-- Siswa dapat melihat tagihan, status, riwayat dan kuitansi PDF miliknya. Admin dapat melihat, memfilter dan mengekspor laporan keuangan Excel/PDF serta mencetak kuitansi pembayaran valid. Kuitansi yang dibatalkan tidak boleh dianggap bukti pelunasan aktif.
+- Biaya per pertemuan menggunakan coverage key `meeting:{session_id}`, biaya bulanan `monthly:YYYY-MM` berdasarkan bulan kalender Asia/Jakarta, dan biaya paket `package:{start_date}`. Coverage key dibuat/divalidasi backend; satu program dengan beberapa kelas tidak menghasilkan tagihan bulanan ganda.
+- Jatuh tempo bersifat opsional dan tidak menjadi syarat tambahan absensi jika tagihan sudah lunas. Pembuatan tagihan tetap manual; harga dan cakupan disimpan sebagai snapshot.
+- Admin menentukan tanggal mulai paket; backend menghitung tanggal akhir secara inklusif berdasarkan masa berlaku. Paket wajib lunas, masih berlaku dan memiliki sisa kuota sebelum absensi. Hadir/Terlambat mengonsumsi satu kuota; Pending, Izin, Sakit dan Alpa tidak. Konsumsi dihitung dari attendance valid, bukan counter terpisah; koreksi dilakukan atomik.
+- Paket aktif tidak boleh tumpang tindih pada enrollment yang sama. Paket baru hanya dapat dibuat setelah paket lama habis, kedaluwarsa, atau ditutup admin dengan alasan dan audit. Sisa kuota tidak dipindahkan otomatis.
+- Tidak ada cicilan atau pembayaran sebagian. Pembayaran tunai atau transfer di luar aplikasi harus penuh sesuai nominal invoice; admin boleh mencatat nomor referensi transfer dan catatan opsional. Tidak ada payment gateway atau upload bukti transfer.
+- Satu invoice hanya memiliki satu pembayaran valid. Pembayaran ulang, nominal berbeda dan tagihan valid duplikat ditolak. Pembatalan pembayaran menggunakan void dengan actor, waktu, alasan dan audit; invoice kembali Belum Lunas bila tidak ada pembayaran valid. Pembayaran pengganti dicatat sebagai transaksi baru.
+- Invoice yang telah diterbitkan tidak diedit langsung. Invoice salah dibatalkan dengan alasan/audit lalu diterbitkan ulang; invoice lunas hanya dapat dibatalkan setelah pembayaran terkait dibatalkan secara terkontrol. Void bukan refund otomatis dan tidak menghapus histori absensi.
+- Kuitansi menggunakan PDF template tetap berisi nomor unik, identitas lembaga/siswa, program, cakupan, nominal, metode, tanggal pembayaran dan status valid/VOID. Kuitansi hanya diterbitkan setelah pembayaran valid dan kuitansi void tetap tersedia di histori.
 - Absensi mandiri hanya diperbolehkan jika tagihan yang mencakup pertemuan/bulan/paket terkait lunas; tagihan yang belum dibuat tidak dianggap lunas. Program lain yang belum lunas tidak memblokir program yang sudah lunas. Pembatalan pembayaran tidak menghapus riwayat absensi terdahulu.
 - Perubahan tagihan dan pembayaran memicu pembaruan dashboard siswa terkait dan statistik admin melalui private channel setelah commit; REST tetap otoritatif. Token absensi, bukti transfer dan detail finansial tidak disiarkan dalam payload event.
 - Laporan keuangan menggunakan filter periode, program, siswa, metode dan status yang relevan; pisahkan total tagihan dari penerimaan pembayaran valid, serta tampilkan pembatalan secara jelas.
@@ -333,16 +336,16 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 |---|---|---|
 | OD-01 | Nama brand final, logo dan identitas visual | Belum ditetapkan; DESIGN_SYSTEM.md |
 | OD-02 | Field pendaftaran, aturan wajib/opsional, pendidikan, persetujuan wali dan retensi data | Selesai; field, verifikasi wali manual oleh admin, dan retensi manual 90 hari telah disetujui |
-| OD-03 | Batas keterlambatan dan apakah dapat dikonfigurasi per sesi | Belum ditetapkan |
+| OD-03 | Batas keterlambatan dan apakah dapat dikonfigurasi per sesi | Selesai; default 15 menit, pengaturan institusi 0–120 menit, tanpa konfigurasi per sesi, snapshot saat sesi dibuka |
 | OD-04 | Field profil siswa yang dapat diubah tanpa persetujuan admin | Selesai; siswa hanya dapat mengubah nomor WhatsApp, alamat dan asal sekolah sesuai status pendidikan; password melalui endpoint khusus |
 | OD-05 | Akses status pendaftaran yang aman sebelum aktivasi akun (diperlukan untuk FR-RT06) | Selesai; login Sanctum dengan akses terbatas berdasarkan status akun |
 | OD-06 | Cara penyampaian token, kredensial sementara dan prosedur pemulihan password | Selesai; rincian dipisah menjadi OD-06A/06B/06C di spesifikasi teknis |
 | OD-02a | Mekanisme pembuktian persetujuan wali | Resolved; verifikasi manual admin melalui konfirmasi langsung, dicatat dengan metadata hasil, waktu, admin, versi kebijakan, dan catatan |
 | OD-02b | Pelaksanaan penghapusan atau anonimisasi setelah review retensi 90 hari | Resolved; tandai untuk review manual pada hari ke-90 dan anonimisasi manual oleh admin sesuai kebijakan, tanpa scheduler/penghapusan otomatis |
 | OD-07 | Target performa/beban terukur dan perkiraan jumlah peserta | Belum ditetapkan |
-| OD-08 | Snapshot daftar peserta sesi dan penanganan pengecualian jadwal | Usulan; finalisasi dalam desain teknis |
-| OD-09 | Cakupan pertemuan, batas masa/jatah paket, aturan periode bulanan dan jatuh tempo | Belum ditetapkan |
-| OD-10 | Format kuitansi, bukti transfer opsional, kebijakan pembatalan dan koreksi tagihan | Belum ditetapkan |
+| OD-08 | Snapshot daftar peserta sesi dan penanganan pengecualian jadwal | Selesai; roster disnapshot saat open, pengecualian admin wajib alasan/audit, sesi planned dapat dikoreksi dan sesi open/closed mempertahankan snapshot |
+| OD-09 | Cakupan pertemuan, batas masa/jatah paket, aturan periode bulanan dan jatuh tempo | Selesai; coverage key, bulan kalender, paket, kuota, renewal dan jatuh tempo telah ditetapkan |
+| OD-10 | Format kuitansi, bukti transfer, kebijakan pembatalan dan koreksi tagihan | Selesai; PDF template tetap, tanpa upload bukti, void/audit dan invoice replacement telah ditetapkan |
 
 Jangan mengarang jawaban atas keputusan produk yang masih terbuka secara diam-diam. Selesaikan keputusan terkait sebelum mengimplementasikan fitur yang terdampak.
 

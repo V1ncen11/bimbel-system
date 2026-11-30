@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.2 |
+| Versi | 1.4 |
 | Status | Rancangan awal untuk ditinjau |
-| Acuan | PRD v1.4, ARCHITECTURE v1.3, DATABASE v1.2, API_SPEC v1.2 |
+| Acuan | PRD v1.6, ARCHITECTURE v1.5, DATABASE v1.4, API_SPEC v1.4 |
 | Bahasa antarmuka | Indonesia |
 
 ## 1. Tujuan dan arah visual
@@ -70,14 +70,14 @@ Card program menggunakan data API program aktif dan dipublikasikan: nama, deskri
 - Kelompok navigasi: Ringkasan (Dashboard); Akademik (Pendaftaran, Data Siswa, Program, Mata Pelajaran, Kelas, Jadwal); Kehadiran (Sesi Absensi, Rekap); Keuangan (Tagihan, Pembayaran, Laporan); Pengaturan (Profil Lembaga, Akun).
 - Dashboard: ringkasan siswa aktif, sesi/kehadiran, pendaftaran dan pembayaran; grafik dan aktivitas terbaru berdasarkan API, bukan angka statis. Monitoring sesi menampilkan status koneksi, daftar peserta, status hadir/terlambat/izin/sakit/alpa dan belum absen selama sesi berjalan.
 - Halaman master data: heading dan tambah data, pencarian/filter, tabel, pagination, aksi edit/nonaktif sesuai hak akses. Jangan gunakan hapus permanen untuk siswa.
-- Form program mendukung jenis biaya, harga, kuota dan masa berlaku paket jika relevan, publikasi dan status aktif. Mata pelajaran dinamis. Form pembayaran menampilkan nominal tagihan read-only, metode tunai/transfer dan konfirmasi pembayaran penuh. Tidak ada cicilan atau nominal pembayaran sebagian.
+- Form program mendukung jenis biaya, harga, kuota dan masa berlaku paket jika relevan, publikasi dan status aktif. Mata pelajaran dinamis. Form pembayaran menampilkan nominal tagihan read-only, metode tunai/transfer, reference number transfer opsional, dan konfirmasi pembayaran penuh. Tidak ada cicilan, upload bukti transfer, atau nominal pembayaran sebagian. Invoice/payment void diberi penanda jelas dan tidak menghapus histori.
 - Laporan absensi dan keuangan menyediakan filter, ringkasan dan export PDF/XLSX sesuai kontrak API; kuitansi PDF tersedia pada pembayaran valid.
 
 ## 6. Layout portal siswa (usulan)
 
 Desktop memakai topbar ungu dengan navigasi horizontal; mobile memakai bottom navigation yang tidak menutupi konten. Menu utama: Beranda, Jadwal, Absensi, Tagihan, Profil. Riwayat kehadiran, kelas, pembayaran dan kuitansi tersedia dari halaman terkait. Tampilkan salam, sesi aktif, jadwal mendatang, tagihan dan status paket jika relevan. Prioritaskan akses absensi melalui HP.
 
-Absensi: tampilkan kelas, sesi, status pembayaran dan input token enam digit (string, menjaga nol di depan). Tombol submit hanya tersedia ketika syarat terpenuhi berdasarkan informasi API. Jika belum lunas, paket berakhir/habis, sesi tertutup, rate limit tercapai atau sudah absen, tampilkan alasan yang spesifik. Siswa tetap dapat mengakses portal dan riwayatnya. Backend tetap menentukan validitas akhir. Jangan menampilkan token sesi kepada siswa melalui API/event.
+Absensi: tampilkan kelas, sesi, status pembayaran dan input token enam digit (string, menjaga nol di depan). Tombol submit hanya tersedia ketika syarat terpenuhi berdasarkan informasi API. Jika belum lunas, paket berakhir/habis, sesi tertutup, rate limit tercapai, siswa inactive, atau sudah absen, tampilkan alasan yang spesifik. Tampilkan status Hadir/Terlambat dari backend; tepat pada batas toleransi tetap Hadir. Admin melihat roster snapshot dan alasan/audit untuk pengecualian siswa di luar roster. Siswa tetap dapat mengakses portal dan riwayatnya. Backend tetap menentukan validitas akhir. Jangan menampilkan token sesi kepada siswa melalui API/event.
 
 Pendaftaran menggunakan conditional form untuk status pendidikan `schooling`, `not_yet_schooling`, dan `graduated`. Asal sekolah dan tingkat pendidikan wajib untuk schooling/graduated, disembunyikan dan dikosongkan untuk not_yet_schooling, serta memakai label Asal Sekolah Terakhir/Pendidikan Terakhir untuk graduated. Nama sekolah berupa text input dan tingkat pendidikan berupa select jenjang. Nomor WhatsApp dan persetujuan privasi wajib; data wali wajib untuk siswa di bawah umur. Pada review admin, tampilkan status verifikasi wali manual, waktu, verifier, versi kebijakan, dan catatan konfirmasi; approval harus terblokir bila belum terkonfirmasi. Tampilkan penjelasan privasi tanpa mengumpulkan data di luar scope.
 

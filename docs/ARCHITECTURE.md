@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System |
-| Versi | 1.3 |
+| Versi | 1.5 |
 | Status | Rancangan teknis untuk ditinjau |
-| Acuan | docs/PRD.md v1.4 |
+| Acuan | docs/PRD.md v1.6 |
 | Bahasa | Indonesia |
 
 ## 1. Tujuan dan prinsip
@@ -160,11 +160,11 @@ Login pending/rejected membuat session terbatas yang hanya dapat mengakses `/me`
 ### 8.2 Absensi
 
 1. Admin membuka sesi untuk kelas/jadwal dan tanggal aktual; token enam digit dibuat menggunakan generator acak yang aman.
-2. Usulan teknis: snapshot peserta yang berhak saat sesi dibuka untuk menjaga laporan historis. Finalisasi perlakuan terhadap perubahan keanggotaan saat sesi berjalan sebelum implementasi.
+2. Snapshot peserta yang berhak dibuat saat sesi dibuka untuk menjaga laporan historis. Perubahan membership berlaku mulai sesi berikutnya; siswa inactive tetap ditolak walaupun ada di snapshot. Siswa di luar snapshot hanya dapat dicatat admin dengan alasan dan audit, tanpa melewati validasi pembayaran, status siswa, atau kuota paket.
 3. Siswa mengirim token melalui API; identitas diambil dari session. Periksa akun aktif, hak kelas/snapshot, pelunasan terkait, status sesi, token, waktu dan duplikasi.
 4. Gunakan transaksi dan penguncian record sesi dengan urutan konsisten pada operasi submit dan close agar absensi tidak dapat lolos setelah penutupan. Unique constraint `(attendance_session_id, student_id)` menjadi perlindungan terakhir.
-5. Catat waktu server dan status Hadir/Terlambat berdasarkan kebijakan yang disepakati. Batas keterlambatan masih terbuka.
-6. Saat admin menutup sesi, isi Alpa bagi peserta yang berhak tanpa status dan pertahankan catatan lain secara atomik. Koreksi admin menyimpan alasan, pelaku, waktu dan nilai sebelum/sesudah.
+5. Catat waktu server dan status Hadir/Terlambat. Toleransi default 15 menit dikonfigurasi pada level institusi dalam rentang 0–120 menit, tanpa override per sesi. Hitung dari waktu mulai jadwal, simpan `late_after_at` saat sesi dibuka, dan perlakukan waktu tepat pada batas sebagai Hadir.
+6. Saat admin menutup sesi, isi Alpa bagi peserta snapshot tanpa status dan pertahankan catatan final lain secara atomik. Sesi planned dapat dikoreksi sebelum dibuka; sesi open/closed mempertahankan snapshot jadwal. Koreksi admin menyimpan alasan, pelaku, waktu dan nilai sebelum/sesudah. Gunakan transaksi dan locking untuk race check-in, koreksi dan close.
 7. Broadcast hanya setelah transaksi berhasil commit. Kegagalan pengiriman event tidak membatalkan absensi yang telah tersimpan.
 
 Token tidak masuk log, payload broadcast atau API siswa. Simpan hash token, tampilkan token hanya kepada admin saat sesi dibuka atau dirotasi dengan `Cache-Control: no-store`, dan terapkan maksimal lima percobaan salah per menit untuk setiap kombinasi siswa-sesi. Rotasi saat sesi aktif langsung membatalkan token sebelumnya dan dicatat pada audit session. Token bukan bukti lokasi fisik. Jangan hapus riwayat hanya karena siswa dinonaktifkan atau keluar kelas.
@@ -175,13 +175,13 @@ Gunakan satu logika query/filter untuk tabel, ringkasan dan ekspor. Ekspor selur
 
 ### 8.4 Billing dan Payment
 
-- Pisahkan kepesertaan program dari keanggotaan kelas. Billing menentukan cakupan tagihan per pertemuan, bulan atau paket; detail identitas cakupan dan masa berlaku difinalisasi di DATABASE.md dan keputusan OD-09.
-- Simpan snapshot nominal dan jenis biaya pada tagihan; gunakan DECIMAL, bukan floating point, untuk nominal rupiah. Jangan mempercayai nominal yang dikirim frontend.
+- Pisahkan kepesertaan program dari keanggotaan kelas. Billing menentukan coverage key server-side: `meeting:{session_id}`, `monthly:YYYY-MM` untuk bulan kalender Asia/Jakarta, atau `package:{start_date}`. Satu program dengan beberapa kelas tidak digandakan.
+- Simpan snapshot nominal, jenis biaya, dan cakupan pada tagihan; gunakan DECIMAL, bukan floating point, untuk nominal rupiah. Jangan mempercayai nominal yang dikirim frontend. Jatuh tempo opsional dan tidak menambah syarat absensi setelah lunas.
 - Admin membuat tagihan manual; constraint database mencegah tagihan duplikat pada kepesertaan dan cakupan yang sama. Tidak ada scheduler tagihan, cicilan atau payment gateway.
 - Konfirmasi pembayaran mengunci record tagihan dalam transaksi, memeriksa status, mencatat pembayaran penuh dan memperbarui status. Pastikan hanya satu pembayaran valid per tagihan, termasuk pada request bersamaan. Pembatalan menggunakan transaksi dan audit; pertahankan histori, izinkan pembayaran pengganti yang valid.
 - Attendance memanggil aturan kelayakan pembayaran pada backend untuk sesi terkait; tidak ada tagihan yang relevan atau belum lunas berarti ditolak. Periksa akun dan keanggotaan serta paket masih berlaku. Koordinasikan penguncian pembayaran/absensi secara konsisten agar pembatalan dan absensi bersamaan tidak menghasilkan keputusan keliru. Tentukan urutan lock di DATABASE.md.
 - Admin dapat mencatat kehadiran manual sebagai pengecualian dengan audit. Pembatalan pembayaran tidak menghapus kehadiran historis. Akun belum lunas tetap dapat mengakses portal dan program lain yang memenuhi syarat.
-- Kuitansi dan laporan menggunakan query otoritatif dan policy kepemilikan. Pembayaran batal tidak dihitung sebagai penerimaan valid. File bukti transfer, jika nanti disepakati, disimpan privat dan tidak ditayangkan di URL publik.
+- Kuitansi PDF memakai template tetap, hanya diterbitkan setelah pembayaran valid, dan kuitansi void tetap tersedia dengan penanda VOID. Tidak ada upload bukti transfer; nomor referensi transfer dan catatan opsional dicatat admin. Pembayaran batal tidak dihitung sebagai penerimaan valid.
 
 ## 9. WebSocket dan Queue
 
@@ -255,6 +255,6 @@ Urutan: setup → auth → pendaftaran → mata pelajaran/program/kelas/jadwal/k
 | Brand, komponen dan loading visual | DESIGN_SYSTEM.md |
 | Aturan coding agent dan skill | AGENTS.md dan .agents/skills/ |
 | Task, dependensi dan kriteria lulus | TASKS.md |
-| Batas keterlambatan, roster, beban, cakupan tagihan/paket dan kuitansi | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
+| Beban | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
 
-Dokumen ini tidak menggantikan PRD. Usulan teknis (origin, prefix API, struktur folder, nama event/channel, penyimpanan token dan snapshot) perlu ditinjau sebelum dijadikan kontrak final. Jika terdapat konflik, catat dan selesaikan bersama pemilik produk sebelum melanjutkan. Jangan mengarang keputusan produk yang belum disepakati.
+Dokumen ini tidak menggantikan PRD. Detail teknis yang masih perlu ditinjau adalah origin, prefix API, struktur folder, dan nama event/channel; penyimpanan token serta snapshot roster/jadwal mengikuti keputusan DEC-002. Jika terdapat konflik, catat dan selesaikan bersama pemilik produk sebelum melanjutkan. Jangan mengarang keputusan produk yang belum disepakati.

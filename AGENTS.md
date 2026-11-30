@@ -1,6 +1,6 @@
 # AGENTS.md — Pedoman Coding Agent
 
-Versi: 1.2 | Bahasa dokumentasi dan komunikasi: Indonesia
+Versi: 1.4 | Bahasa dokumentasi dan komunikasi: Indonesia
 
 ## 1. Tujuan dan cakupan
 
@@ -66,11 +66,11 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 
 ### Tagihan dan pembayaran
 
-- Mendukung biaya per pertemuan, per bulan dan per paket. Paket memiliki batas kuota dan masa berlaku; detail konsumsi kuota/renewal yang belum disepakati tidak boleh ditebak.
-- Tagihan dibuat manual oleh admin. Simpan snapshot harga/cakupan; perubahan harga program tidak mengubah tagihan lama.
-- Pembayaran penuh melalui tunai atau transfer di luar sistem, dikonfirmasi admin. Tidak ada cicilan, pembayaran sebagian atau payment gateway.
-- Tolak pembayaran ganda dan tagihan duplikat untuk cakupan yang sama. Satu program dengan beberapa kelas tidak otomatis menghasilkan beberapa tagihan bulanan.
-- Koreksi/pembatalan transaksi wajib beralasan dan diaudit; jangan menghapus histori. Kuitansi dan laporan PDF/XLSX mengikuti data valid dan filter yang sama.
+- Mendukung biaya per pertemuan, per bulan dan per paket. Coverage key dibuat backend: `meeting:{session_id}`, `monthly:YYYY-MM`, `package:{start_date}`. Paket wajib lunas, berlaku, dan memiliki sisa kuota sebelum absensi.
+- Tagihan dibuat manual oleh admin. Simpan snapshot harga/cakupan; perubahan harga program tidak mengubah tagihan lama. Tagihan bulanan mengikuti bulan kalender Asia/Jakarta; satu program dengan beberapa kelas tidak menghasilkan tagihan ganda.
+- Pembayaran penuh melalui tunai atau transfer di luar sistem, dikonfirmasi admin. Nominal mengikuti invoice. Tidak ada cicilan, pembayaran sebagian, payment gateway, atau upload bukti transfer; nomor referensi transfer dan catatan opsional boleh dicatat.
+- Tolak pembayaran ganda dan tagihan valid duplikat untuk cakupan yang sama. Status Hadir/Terlambat mengonsumsi satu kuota paket; pending, Izin, Sakit, dan Alpa tidak. Hitung dari attendance valid, bukan counter terpisah.
+- Pembatalan pembayaran/invoice dilakukan dengan void, actor, waktu, alasan, transaksi, locking, constraint dan audit; jangan menghapus atau mengedit histori. Invoice pengganti dan pembayaran pengganti dibuat sebagai transaksi baru. Kuitansi PDF template tetap hanya terbit setelah pembayaran valid dan kuitansi void tetap terlihat berstatus VOID.
 
 ### Absensi
 
@@ -78,7 +78,8 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 - Absensi mandiri mensyaratkan pembayaran lunas untuk cakupan program/periode/pertemuan terkait, serta paket yang masih berlaku dan memiliki kuota bila relevan. Jangan memblokir seluruh akun karena tagihan satu program.
 - Tolak absensi duplikat, token salah, sesi tertutup dan akses lintas kelas. Gunakan waktu server dan transaksi aman terhadap konkurensi.
 - Koreksi atau pengecualian manual hanya oleh admin dengan alasan serta audit. Jangan menghapus histori saat siswa dinonaktifkan atau pembayaran dibatalkan.
-- Aturan keterlambatan, roster/Alpa, konsumsi kuota dan keputusan terbuka lain harus diselesaikan sebelum implementasi terkait.
+- Batas terlambat default 15 menit dan dapat diubah admin melalui pengaturan institusi dalam rentang 0–120 menit; tidak ada konfigurasi per sesi. Hitung dari waktu mulai jadwal, simpan `late_after_at` saat sesi dibuka, gunakan waktu server, dan tepat pada batas tetap Hadir.
+- Roster disnapshot saat sesi dibuka. Perubahan membership hanya berlaku untuk sesi berikutnya; siswa inactive tetap ditolak. Siswa di luar roster hanya dapat dicatat admin dengan alasan dan audit tanpa melewati validasi pembayaran/status/kuota. Sesi planned dapat dikoreksi, sedangkan sesi open/closed mempertahankan snapshot jadwal. Penutupan mengubah pending menjadi absent tanpa menimpa status final; gunakan transaksi dan locking untuk race condition.
 
 ## 7. Frontend Nuxt dan design system
 

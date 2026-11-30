@@ -1,6 +1,6 @@
 # Daftar Pekerjaan Pengembangan MVP
 
-Versi 1.2 | Status: rencana awal | Acuan: PRD v1.4, ARCHITECTURE v1.3, DATABASE v1.2, API_SPEC v1.2, DESIGN_SYSTEM v1.2, AGENTS.md v1.2.
+Versi 1.4 | Status: rencana awal | Acuan: PRD v1.6, ARCHITECTURE v1.5, DATABASE v1.4, API_SPEC v1.4, DESIGN_SYSTEM v1.4, AGENTS.md v1.4.
 
 ## 1. Aturan eksekusi
 
@@ -35,8 +35,8 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 | [x] | PLAN-001 | — | QA | Audit dokumen, skill frontmatter, Git dan versi dokumen lokal; daftar konflik/OD dan usulan penyelesaian; tidak mengubah kode aplikasi. |
 | [x] | PLAN-002 | PLAN-001 | BE,FE | Periksa versi PHP, Composer, Node, npm, MySQL, Git, ekstensi dan kapasitas disk; usulkan versi framework kompatibel dan catat hasil aktual; konfirmasi sebelum instalasi. |
 | [x] | DEC-001 | PLAN-001 | BE,DB | Selesaikan OD-02/04/05/06 terkait field, wali, privasi, profil, status pendaftaran, password sementara dan pemulihan; dokumentasikan keputusan pengguna. |
-| [ ] | DEC-002 | PLAN-001 | BE,DB | Selesaikan OD-03/08 terkait keterlambatan, roster, perubahan jadwal dan penutupan sesi; dokumentasikan keputusan pengguna. |
-| [ ] | DEC-003 | PLAN-001 | BE,DB | Selesaikan OD-09/10: cakupan tagihan, jatuh tempo, masa berlaku dan kuota paket, pengurangan/restorasi kuota, perpanjangan, bukti transfer, kuitansi dan pembatalan; dokumentasikan keputusan pengguna. |
+| [x] | DEC-002 | PLAN-001 | BE,DB | Selesaikan OD-03/08 terkait keterlambatan, roster, perubahan jadwal dan penutupan sesi; dokumentasikan keputusan pengguna. |
+| [x] | DEC-003 | PLAN-001 | BE,DB | Selesaikan OD-09/10: cakupan tagihan, jatuh tempo, masa berlaku dan kuota paket, pengurangan/restorasi kuota, perpanjangan, bukti transfer, kuitansi dan pembatalan; dokumentasikan keputusan pengguna. |
 | [ ] | DEC-004 | PLAN-001 | UI,QA | Selesaikan OD-01/07: branding sementara/final dan target kapasitas terukur; catat persetujuan. |
 
 ### Fase 1 — Fondasi project
@@ -77,7 +77,7 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 | [ ] | BILL-003 | BILL-002 | BE,DB | Konfirmasi penuh cash/transfer dan void dengan alasan/audit; tolak cicilan, nominal salah dan pembayaran bersamaan; status kembali sesuai transaksi valid (AC-19). |
 | [ ] | BILL-004 | BILL-003,AUTH-003 | FE,UI | Halaman tagihan/pembayaran admin, filter dan konfirmasi; tombol guard dan rekonsiliasi setelah timeout. |
 | [ ] | BILL-005 | BILL-003,STUDENT-001 | BE,FE | Portal tagihan dan riwayat pembayaran pribadi; ownership dan status akurat (FR-S10–11). |
-| [ ] | BILL-006 | BILL-003 | BE,FE | Kuitansi PDF admin/siswa sesuai API dan format disetujui; akses terotorisasi, transaksi void ditandai (AC-21). |
+| [ ] | BILL-006 | BILL-003,BILL-005 | BE,FE | Kuitansi PDF admin/siswa sesuai API dan format disetujui; akses terotorisasi, transaksi void ditandai (AC-21). |
 
 ### Fase 4 — Absensi
 
@@ -123,6 +123,8 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 | 2026-11-30 | DEC-001 | Parsial | Keputusan resmi OD-02/04/05/06 disinkronkan ke dokumentasi: field pendidikan kondisional, data wali dan consent metadata, resubmit rejected dengan akun yang sama, profil siswa terbatas, login Sanctum terbatas pending/rejected, password sementara 24 jam dan reset admin-assisted, serta token absensi rate limit lima percobaan/menit dan rotasi teraudit. DEC-001 belum ditandai selesai karena mekanisme pembuktian persetujuan wali dan pelaksanaan penghapusan/anonimisasi setelah review retensi 90 hari masih terbuka sesuai keputusan pengguna. |
 | 2026-12-01 | DEC-001 | Parsial | Verifikasi akhir git diff dan acceptance criteria selesai. Ditambahkan konsistensi ERD/API untuk audit rotasi token; DEC-001 tetap belum dicentang karena mekanisme pembuktian persetujuan wali dan pelaksanaan penghapusan/anonimisasi setelah review retensi 90 hari belum diputuskan. Tidak ada source aplikasi, dependency, environment, commit, atau push yang diubah. |
 | 2026-12-01 | DEC-001 | Selesai | Dua keputusan tersisa disetujui dan disinkronkan: verifikasi wali manual oleh admin dengan metadata hasil, waktu, verifier, versi kebijakan, dan catatan; serta penandaan review manual 90 hari dengan anonimisasi manual oleh admin tanpa scheduler/penghapusan otomatis dan tanpa menghapus histori absensi/pembayaran. Acceptance criteria DEC-001 terpenuhi. Tidak ada task berikutnya dikerjakan, instalasi, perubahan environment, commit, atau push. |
+| 2026-12-01 | DEC-002 | Selesai | OD-03 dan OD-08 disinkronkan: toleransi default 15 menit dengan pengaturan institusi 0–120 menit, snapshot `late_after_at` saat open berdasarkan waktu mulai jadwal, tepat pada batas tetap Hadir, snapshot roster/jadwal, pengecualian admin beralasan dan teraudit, planned dapat dikoreksi, open/closed mempertahankan snapshot, pending menjadi absent tanpa menimpa status final, serta transaksi/locking untuk race check-in, koreksi dan close. Acceptance criteria DEC-002 terpenuhi. Tidak ada source aplikasi, instalasi, perubahan environment, commit, push, atau DEC-003 yang dikerjakan. |
+| 2026-12-01 | DEC-003 | Selesai | OD-09/10 disinkronkan: coverage key backend, bulan kalender, jatuh tempo opsional, snapshot harga/cakupan, paket dengan masa berlaku dan kuota, konsumsi dari attendance valid, larangan overlap, void/reissue, pembayaran pengganti, kuitansi PDF template tetap, tanpa cicilan/payment gateway/upload bukti, serta transaksi/locking/constraint/audit. Dependency BILL-006 diperbaiki agar menunggu BILL-005 sesuai PLAN-001. Acceptance criteria DEC-003 terpenuhi. Tidak ada source aplikasi, instalasi, perubahan environment, commit, push, atau DEC-004 yang dikerjakan. |
 
 ## 5. Prompt pertama (setelah dokumen disimpan)
 
