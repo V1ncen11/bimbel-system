@@ -1,0 +1,23 @@
+---
+name: testing
+description: Gunakan saat membuat, menjalankan atau mereview pengujian backend, frontend, integrasi API, MySQL, keamanan, WebSocket dan acceptance criteria.
+---
+
+# testing
+
+## Acuan wajib
+Baca AGENTS.md, PRD bagian AC, DATABASE bagian pengujian, API_SPEC bagian 12, DESIGN_SYSTEM dan TASKS bila tersedia.
+
+## Prosedur
+1. Petakan task ID ke FR/NFR/AC dan risiko; periksa script/test runner yang benar-benar tersedia. Gunakan data sintetis dan environment pengujian terisolasi. Jangan menjalankan perintah destruktif tanpa izin dan verifikasi target.
+2. Backend: uji autentikasi/CSRF, role/ownership, status akun, validasi input, error code dan response contract. Uji pendaftaran/approval, enrollment, invoice, pelunasan, absensi dan laporan sesuai cakupan task.
+3. MySQL: uji FK, unique, rollback, locking dan request bersamaan pada operasi kritis. Jangan mengganti verifikasi MySQL dengan SQLite/mock saja.
+4. Pembayaran: tolak cicilan, pembayaran ganda, tagihan duplikat dan akses lintas siswa; snapshot harga tetap, pembatalan diaudit. Absensi: tolak token salah, sesi tertutup, duplikasi, siswa tidak aktif, belum lunas dan paket kedaluwarsa/habis. Jangan menetapkan aturan OD yang belum disepakati dalam test.
+5. Frontend: lint/typecheck/build sesuai script; uji loading/disabled/guard termasuk Enter, timeout dan retry aman, input saat gagal, responsif serta aksesibilitas. Periksa larangan emoji/ikon dekoratif.
+6. WebSocket: uji dua browser, channel ilegal, event pasca-commit, revokasi, reconnect/refetch dan REST saat Reverb/queue gagal. Uji ekspor sesuai filter dan akses.
+7. Catat perintah, hasil aktual, test gagal/tidak dijalankan dan alasan. Jangan menonaktifkan test/validasi untuk membuat hasil lulus. Periksa diff dan regresi relevan.
+
+## Selesai bila
+Semua AC task diverifikasi, pengujian wajib lulus. Jika environment tidak memungkinkan, status parsial/blocked, bukan selesai. Laporkan ke user dan berhenti sebelum task berikutnya.
+
+Ikuti workflow dan larangan commit/push dalam AGENTS.md. Kerjakan hanya task yang diminta.
