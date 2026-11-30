@@ -32,8 +32,8 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 
 | Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
 |---|---|---|---|---|
-| [ ] | PLAN-001 | — | QA | Audit dokumen, skill frontmatter, Git dan versi dokumen lokal; daftar konflik/OD dan usulan penyelesaian; tidak mengubah kode aplikasi. |
-| [ ] | PLAN-002 | PLAN-001 | BE,FE | Periksa versi PHP, Composer, Node, npm, MySQL, Git, ekstensi dan kapasitas disk; usulkan versi framework kompatibel dan catat hasil aktual; konfirmasi sebelum instalasi. |
+| [x] | PLAN-001 | — | QA | Audit dokumen, skill frontmatter, Git dan versi dokumen lokal; daftar konflik/OD dan usulan penyelesaian; tidak mengubah kode aplikasi. |
+| [x] | PLAN-002 | PLAN-001 | BE,FE | Periksa versi PHP, Composer, Node, npm, MySQL, Git, ekstensi dan kapasitas disk; usulkan versi framework kompatibel dan catat hasil aktual; konfirmasi sebelum instalasi. |
 | [ ] | DEC-001 | PLAN-001 | BE,DB | Selesaikan OD-02/04/05/06 terkait field, wali, privasi, profil, status pendaftaran, password sementara dan pemulihan; dokumentasikan keputusan pengguna. |
 | [ ] | DEC-002 | PLAN-001 | BE,DB | Selesaikan OD-03/08 terkait keterlambatan, roster, perubahan jadwal dan penutupan sesi; dokumentasikan keputusan pengguna. |
 | [ ] | DEC-003 | PLAN-001 | BE,DB | Selesaikan OD-09/10: cakupan tagihan, jatuh tempo, masa berlaku dan kuota paket, pengurangan/restorasi kuota, perpanjangan, bukti transfer, kuitansi dan pembatalan; dokumentasikan keputusan pengguna. |
@@ -118,7 +118,8 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 
 | Tanggal | Task | Status | File / hasil test / blocker |
 |---|---|---|---|
-| — | — | — | Belum ada eksekusi |
+| 2026-11-30 | PLAN-001 | Selesai | Audit read-only selesai. Git bersih; 6 custom skill memiliki frontmatter valid dan seluruh mapping task tersedia; ditemukan ketidaksesuaian versi DESIGN_SYSTEM di TASKS, OD-02–OD-10 yang belum final, repository masih planning-only tanpa backend/frontend/manifest/test runner, serta dependency kuitansi siswa pada BILL-006 perlu menunggu BILL-005. Tidak ada file aplikasi diubah, instalasi, commit atau push. |
+| 2026-11-30 | PLAN-002 | Selesai | Pemeriksaan read-only selesai. Executable aktif berasal dari Laragon: PHP 8.3.30, Composer 2.9.4, Node 22.22.0, npm.cmd 10.9.4, MySQL client/server 8.4.3 dan Git 2.47.1. PATH juga memuat PHP XAMPP 8.2.12, Node sistem 24.11.1, Composer 2.8.12 dan Git 2.51.2; Laragon tetap berprioritas. npm.ps1 terhalang Execution Policy, sehingga gunakan npm.cmd. MySQL TCP 127.0.0.1:3306 aktif; root@localhost memakai caching_sha2_password dan plugin mysql_native_password disabled. Probe awal mysqladmin gagal karena pemanggilan tanpa user/auth eksplisit; mysql/mysqladmin berhasil dengan user root dan caching_sha2_password. Ekstensi PHP untuk Laravel, PhpSpreadsheet umum, dan PDF umum tersedia: mbstring, dom, fileinfo, gd, intl, zip, zlib, xml, pdo_mysql. Drive D: NTFS 106.64 GB total, 52.40 GB tersedia. Rekomendasi: Laravel 13 + PHP 8.3, Nuxt 4 + Node 22 LTS, Sanctum/Reverb major kompatibel Laravel 13, Tailwind CSS 4. Tidak ada konfigurasi, password, PATH, Execution Policy, database, instalasi, commit atau push yang diubah. |
 
 ## 5. Prompt pertama (setelah dokumen disimpan)
 
