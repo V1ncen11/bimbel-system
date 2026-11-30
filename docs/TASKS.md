@@ -1,0 +1,129 @@
+# Daftar Pekerjaan Pengembangan MVP
+
+Versi 1.0 | Status: rencana awal | Acuan: PRD v1.2, ARCHITECTURE v1.1, DATABASE v1.0, API_SPEC v1.0, DESIGN_SYSTEM v1.1, AGENTS.md.
+
+## 1. Aturan eksekusi
+
+- Semua task di bawah belum dikerjakan. Kerjakan satu ID atas instruksi pengguna, bukan seluruh fase sekaligus.
+- Baca AGENTS.md dan dokumen terkait; periksa dependency, keputusan terbuka (OD), kondisi repository dan environment sebelum perubahan.
+- Status: `[ ]` belum selesai; `[x]` hanya setelah semua kriteria dan pengujian wajib lulus. Catat status parsial/blocked beserta alasan di log; jangan centang.
+- Jangan mengubah scope, kontrak, atau aturan bisnis tanpa persetujuan. Sinkronkan dokumen jika keputusan berubah. Jangan commit/push tanpa izin.
+- Setiap task mencakup test relevan, review diff, laporan file/perintah/hasil aktual dan penghentian sebelum task berikutnya. Gunakan data sintetis dan DB test terisolasi; jangan menjalankan perintah destruktif tanpa izin.
+- Semua UI: bahasa Indonesia, violet #712CF9, tanpa emoji/ikon dekoratif, loading/disabled/request guard, feedback, aksesibilitas dan responsivitas sesuai DESIGN_SYSTEM. Semua mutasi: validasi/otorisasi server dan integritas database. Ketentuan ini berlaku lintas task.
+
+## 2. Skills
+
+| Singkatan | Skill |
+|---|---|
+| BE | laravel-backend |
+| FE | nuxt-frontend |
+| DB | database-design |
+| UI | ui-design |
+| RT | realtime-websocket |
+| QA | testing |
+
+Gunakan skill dari `.agents/skills/<nama>/SKILL.md` sesuai kolom. QA berlaku juga pada task lain sesuai risiko.
+
+## 3. Task backlog
+
+Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Referensi FR/AC mengacu PRD; satu AC lintas modul baru dinyatakan terpenuhi setelah seluruh task terkait lulus. Dependency yang belum selesai memblokir task terkait, bukan seluruh backlog.
+
+### Fase 0 — Pemeriksaan dan keputusan
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | PLAN-001 | — | QA | Audit dokumen, skill frontmatter, Git dan versi dokumen lokal; daftar konflik/OD dan usulan penyelesaian; tidak mengubah kode aplikasi. |
+| [ ] | PLAN-002 | PLAN-001 | BE,FE | Periksa versi PHP, Composer, Node, npm, MySQL, Git, ekstensi dan kapasitas disk; usulkan versi framework kompatibel dan catat hasil aktual; konfirmasi sebelum instalasi. |
+| [ ] | DEC-001 | PLAN-001 | BE,DB | Selesaikan OD-02/04/05/06 terkait field, wali, privasi, profil, status pendaftaran, password sementara dan pemulihan; dokumentasikan keputusan pengguna. |
+| [ ] | DEC-002 | PLAN-001 | BE,DB | Selesaikan OD-03/08 terkait keterlambatan, roster, perubahan jadwal dan penutupan sesi; dokumentasikan keputusan pengguna. |
+| [ ] | DEC-003 | PLAN-001 | BE,DB | Selesaikan OD-09/10: cakupan tagihan, jatuh tempo, masa berlaku dan kuota paket, pengurangan/restorasi kuota, perpanjangan, bukti transfer, kuitansi dan pembatalan; dokumentasikan keputusan pengguna. |
+| [ ] | DEC-004 | PLAN-001 | UI,QA | Selesaikan OD-01/07: branding sementara/final dan target kapasitas terukur; catat persetujuan. |
+
+### Fase 1 — Fondasi project
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | SETUP-001 | PLAN-002 | BE | Inisialisasi Laravel di backend/ sesuai versi disetujui; artisan dan test bawaan berjalan; dokumen root tidak berubah. |
+| [ ] | SETUP-002 | PLAN-002 | FE | Inisialisasi Nuxt TypeScript di frontend/; dev server, typecheck dan build berjalan; lockfile disimpan. |
+| [ ] | SETUP-003 | SETUP-001 | DB,BE | Konfigurasi MySQL dev/test terpisah dan .env.example tanpa rahasia; koneksi dan migration bawaan diverifikasi. |
+| [ ] | SETUP-004 | SETUP-002 | UI,FE | Tailwind, token warna, font, layout dasar public/admin/student dan komponen tombol/form; build lulus, tidak ada ikon dekoratif. |
+| [ ] | SETUP-005 | SETUP-001,SETUP-002 | BE,FE | Standar response/error API v1, client API dan runtime config; health check tanpa data sensitif, konfigurasi CSRF/cookie/CORS dev terdokumentasi dan diuji. |
+| [ ] | SETUP-006 | SETUP-003,SETUP-005 | BE,RT | Pasang Reverb/Echo dan database queue; plugin client-only, worker dan server dapat berjalan; konfigurasi origin dan secret aman; koneksi dasar diuji. |
+
+### Fase 2 — Akun dan akademik
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | AUTH-001 | SETUP-003,DEC-001 | DB,BE | Migration users/students/registrations sesuai schema; unique email/NIS dan FK; seed admin aman tanpa kredensial tetap; test MySQL. |
+| [ ] | AUTH-002 | AUTH-001,SETUP-005 | BE,QA | Sanctum session login/logout/me/password; status akun, role, CSRF, rate limit, password sementara dan revokasi session diuji (AC-02/03/10). |
+| [ ] | AUTH-003 | AUTH-002,SETUP-004 | FE,UI | Login, middleware role, logout dan ubah password; error/redirect, loading, akses mobile; tidak menyimpan token rahasia di localStorage. |
+| [ ] | ACADEMIC-001 | AUTH-001,DEC-003 | DB,BE | Migration programs, subjects, program_subjects, classes, enrollments, class_students, schedules mengikuti urutan DATABASE; constraint dan index diuji. |
+| [ ] | ACADEMIC-002 | ACADEMIC-001,AUTH-002 | BE | API program, subject, relasi dan kelas; validasi billing type, harga, paket, publikasi dan status; history tidak hilang (AC-04/18). |
+| [ ] | ACADEMIC-003 | ACADEMIC-002 | BE,DB | API enrollment, membership dan jadwal; multi-kelas tanpa duplikasi, konsistensi program dan kelas, penonaktifan mempertahankan histori. |
+| [ ] | ACADEMIC-004 | ACADEMIC-003,AUTH-003 | FE,UI | Halaman admin program, mata pelajaran, kelas, enrollment, jadwal dan harga; filter, form dan aksi sesuai API. |
+| [ ] | REG-001 | ACADEMIC-003,DEC-001 | BE,QA | API pendaftaran mandiri, approval/reject dan pendaftaran admin; transaksi atomik, penempatan kelas, email unik, status pending/rejected ditolak (AC-01/02). |
+| [ ] | REG-002 | REG-001 | BE,QA | API data siswa, profil whitelist, aktivasi/nonaktivasi; revokasi akses dan histori utuh (AC-10/16/23). |
+| [ ] | REG-003 | REG-002,AUTH-003 | FE,UI | Form pendaftaran publik, halaman status yang aman, daftar/verifikasi pendaftaran dan CRUD siswa; field sesuai DEC-001. |
+| [ ] | PUBLIC-001 | ACADEMIC-002,SETUP-004 | BE,FE | Landing page SSR, profil lembaga dan daftar/detail program aktif terpublikasi; harga database, tanpa hardcode (FR-G01–03). |
+| [ ] | SETTINGS-001 | AUTH-002,SETUP-004 | DB,BE,FE | Migration institution_settings, API dan form pengaturan lembaga; hanya admin dapat mutasi, publik membaca field aman (FR-A13). |
+| [ ] | STUDENT-001 | ACADEMIC-003,REG-002,AUTH-003 | FE,BE | Portal kelas/jadwal dan profil sendiri; tidak ada akses lintas siswa; dashboard dasar (FR-S01–03/07). |
+
+### Fase 3 — Tagihan dan pembayaran
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | BILL-001 | ACADEMIC-003,DEC-003,DEC-002 | DB,BE | Migration attendance_sessions (cakupan meeting), invoices, payments, payment_logs sesuai DATABASE dan urutan FK; snapshot harga, periode/kuota, constraint dan locking diuji. |
+| [ ] | BILL-002 | BILL-001 | BE,QA | API pembuatan tagihan manual tiga jenis; cakupan unik, harga historis tetap, multi-kelas tidak menagih ganda (AC-18/19). |
+| [ ] | BILL-003 | BILL-002 | BE,DB | Konfirmasi penuh cash/transfer dan void dengan alasan/audit; tolak cicilan, nominal salah dan pembayaran bersamaan; status kembali sesuai transaksi valid (AC-19). |
+| [ ] | BILL-004 | BILL-003,AUTH-003 | FE,UI | Halaman tagihan/pembayaran admin, filter dan konfirmasi; tombol guard dan rekonsiliasi setelah timeout. |
+| [ ] | BILL-005 | BILL-003,STUDENT-001 | BE,FE | Portal tagihan dan riwayat pembayaran pribadi; ownership dan status akurat (FR-S10–11). |
+| [ ] | BILL-006 | BILL-003 | BE,FE | Kuitansi PDF admin/siswa sesuai API dan format disetujui; akses terotorisasi, transaksi void ditandai (AC-21). |
+
+### Fase 4 — Absensi
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | ATT-001 | BILL-001,DEC-002 | DB,BE | Migration attendances dan attendance_logs serta relasi sesi; roster/unique siswa-sesi dan index; test MySQL. |
+| [ ] | ATT-002 | ATT-001,ACADEMIC-003 | BE,QA | API planned/open/close manual, token enam digit aman, snapshot roster dan status Alpa sesuai keputusan; penutupan tidak menimpa status tercatat (AC-05/07). |
+| [ ] | ATT-003 | ATT-002,BILL-003 | BE,DB,QA | Check-in dengan validasi akun, membership, sesi, token, pelunasan, periode dan kuota; transaksi/locking menolak duplikasi dan race dengan close/void; kuota sesuai DEC-003 (AC-05/06/20). |
+| [ ] | ATT-004 | ATT-003 | BE,QA | API monitoring, summary, koreksi manual beralasan dan log; histori sendiri, rekonsiliasi kuota sesuai kebijakan (AC-08/23). |
+| [ ] | ATT-005 | ATT-004,AUTH-003 | FE,UI | Admin membuat/membuka/menutup sesi, menampilkan token aman, monitoring dan koreksi; UI REST berfungsi tanpa socket. |
+| [ ] | ATT-006 | ATT-004,STUDENT-001,BILL-005 | FE,UI | Sesi aktif, alasan terkunci, token dan riwayat siswa; error/guard, kuota/masa berlaku dan pembayaran sesuai API. |
+
+### Fase 5 — Real-time dan laporan
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | RT-001 | SETUP-006,AUTH-002 | RT,BE | Otorisasi private channel sesuai API_SPEC; payload minimal, logout/revokasi, tidak menyiarkan token/data finansial sensitif. |
+| [ ] | RT-002 | RT-001,ATT-006,ATT-005 | RT,FE,BE | Event absensi dan sesi setelah commit; refetch dan pembaruan statistik dua browser tanpa refresh (AC-11/12). |
+| [ ] | RT-003 | RT-001,REG-003 | RT,BE,FE | Notifikasi pendaftaran dan status aman sesuai DEC-001; tidak ada broadcast publik data pribadi (AC-13). |
+| [ ] | RT-004 | RT-001,BILL-005,ATT-006 | RT,BE,FE | Event tagihan/pembayaran, akses absensi dan statistik setelah commit; channel pemilik/admin tepat (AC-20/22). |
+| [ ] | RT-005 | RT-002,RT-003,RT-004 | RT,QA | Uji putus/reconnect, event duplikat/usang, queue gagal, unsubscribe dan REST fallback; tidak ada mutasi yang dibatalkan karena broadcast gagal (AC-14). |
+| [ ] | REPORT-001 | ATT-004 | BE,FE | Laporan absensi dengan filter dan agregat seluruh hasil; akses admin saja (FR-A12). |
+| [ ] | REPORT-002 | REPORT-001 | BE,FE,QA | Export PDF/XLSX absensi sesuai filter dan seluruh hasil, bukan halaman aktif; cegah formula injection (AC-09). |
+| [ ] | REPORT-003 | BILL-003 | BE,FE | Laporan keuangan sesuai filter; transaksi void tidak dihitung sebagai penerimaan valid (FR-A25). |
+| [ ] | REPORT-004 | REPORT-003 | BE,FE,QA | Export PDF/XLSX keuangan sesuai filter dan kontrol akses; data dan total cocok (AC-21). |
+| [ ] | DASH-001 | REPORT-001,REPORT-003,STUDENT-001,RT-004 | BE,FE,UI | Finalisasi dashboard admin/siswa dengan statistik terotorisasi dan live update; tidak hardcode angka (AC-16). |
+
+### Fase 6 — Verifikasi dan deployment
+
+| Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
+|---|---|---|---|---|
+| [ ] | QA-001 | DASH-001,RT-005,REPORT-002,REPORT-004,BILL-006,PUBLIC-001,SETTINGS-001,DEC-004 | QA,BE,FE | Uji alur end-to-end dan petakan semua FR/NFR/AC PRD; test negatif, MySQL concurrency, keamanan, mobile, keyboard, loading dan timeout; catat hasil nyata. |
+| [ ] | QA-002 | QA-001 | QA | Perbaiki temuan terverifikasi sesuai scope; regresi lulus, target kapasitas disetujui diuji dan blocker tercatat. |
+| [ ] | DEPLOY-001 | QA-002 | BE,FE,RT | Dokumen dan konfigurasi deployment Nginx, PHP-FPM, Nuxt, MySQL, Reverb, queue worker, HTTPS/WSS untuk produksi; tanpa secret; backup dan rollback direncanakan. |
+| [ ] | DEPLOY-002 | DEPLOY-001 | QA,RT | Deploy ke environment yang disetujui, smoke test, restart service/reboot, backup/restore uji terisolasi dan dua perangkat; jangan klaim produksi siap jika belum diuji. |
+
+## 4. Log pengerjaan
+
+| Tanggal | Task | Status | File / hasil test / blocker |
+|---|---|---|---|
+| — | — | — | Belum ada eksekusi |
+
+## 5. Prompt pertama (setelah dokumen disimpan)
+
+`Baca AGENTS.md. Kerjakan PLAN-001 pada docs/TASKS.md menggunakan skill testing. Audit dokumentasi dan struktur repository saja. Laporkan konflik, keputusan terbuka, dan hasil pemeriksaan. Jangan install framework, jangan mengubah kode, jangan commit/push, dan jangan lanjut task berikutnya.`
+
+## 6. Catatan scope
+
+Tidak ada payment gateway, cicilan, role pengajar, absensi GPS/QR, atau LMS pada MVP. Keputusan terbuka tidak boleh dianggap selesai hanya karena tercantum dalam backlog. Urutan migration dan detail kontrak tetap mengikuti DATABASE/API_SPEC; jika ditemukan konflik, hentikan task yang terdampak dan minta keputusan sebelum implementasi.
