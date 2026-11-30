@@ -3,8 +3,8 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.6 |
-| Status | Acuan MVP — menunggu peninjauan keputusan terbuka |
+| Versi | 1.7 |
+| Status | Acuan MVP — keputusan OD-01 sampai OD-10 disepakati; baseline kapasitas menunggu pengujian aktual |
 | Platform | Aplikasi web responsif |
 | Model sistem | Single-tenant |
 | Bahasa | Indonesia |
@@ -22,6 +22,7 @@ Sistem Informasi Bimbingan Belajar adalah aplikasi web untuk satu lembaga bimbel
 - Memungkinkan admin memonitor kehadiran secara real-time tanpa refresh manual.
 - Mengurangi pekerjaan rekap manual melalui laporan Excel dan PDF.
 - Memudahkan pengelolaan harga, tagihan dan pembayaran penuh tanpa payment gateway.
+- Menyediakan identitas lembaga terpusat melalui `institution_settings` untuk halaman publik, dashboard, kuitansi dan laporan.
 
 ## 2. Jenis Pengguna dan Hak Akses
 
@@ -270,6 +271,7 @@ Total: 51 kebutuhan fungsional (5 Guest + 11 Siswa + 27 Admin + 8 Real-time).
 | NFR-11 | Perlindungan data | Hash password, lindungi secrets, gunakan HTTPS di produksi dan pelihara backup |
 | NFR-12 | Aksesibilitas | Input berlabel, navigasi keyboard, fokus terlihat dan kontras terbaca |
 | NFR-13 | Pencegahan multiple submission | Tombol yang memicu request menampilkan loading indicator dan dinonaktifkan selama request berlangsung; backend tetap mencegah duplikasi. |
+| NFR-14 | Baseline kapasitas MVP | 500 siswa terdaftar, 50 pengguna aktif dan 50 koneksi WebSocket bersamaan; target latency dan export mengikuti AC-24. Baseline bukan jaminan untuk semua spesifikasi server. |
 
 ### 6.1 Standar Interaksi Asynchronous
 
@@ -329,12 +331,13 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | AC-21 | FR-S11, FR-A24–27 | Kuitansi dan laporan keuangan PDF/Excel sesuai data terotorisasi, filter dan status transaksi; pembatalan tidak dihitung sebagai penerimaan valid. |
 | AC-22 | FR-RT07–08, NFR-03 | Dua browser memperlihatkan perubahan tagihan dan statistik setelah commit; channel tidak sah ditolak; reconnect mengambil data terkini. |
 | AC-23 | FR-A04, FR-A11 | Penonaktifan siswa mempertahankan riwayat kehadiran dan pembayaran; pengecualian absensi manual hanya oleh admin dengan alasan dan audit. |
+| AC-24 | NFR-14 | Baseline kapasitas terukur: 50 pengguna aktif, 50 koneksi WebSocket, 50 request absensi/10 detik; REST reguler p95 ≤1.000 ms, submit absensi/konfirmasi pembayaran p95 ≤2.000 ms, event setelah commit p95 ≤3 detik, export XLSX 5.000 baris dan PDF 1.000 baris masing-masing ≤30 detik; tidak ada duplikasi/race atau unexpected server error. Hasil mencatat environment, data, concurrency, durasi, CPU, RAM, disk, DB, queue, failed jobs dan WebSocket. |
 
 ## 9. Keputusan Terbuka Sebelum Implementasi Terkait
 
 | ID | Keputusan | Status |
 |---|---|---|
-| OD-01 | Nama brand final, logo dan identitas visual | Belum ditetapkan; DESIGN_SYSTEM.md |
+| OD-01 | Nama brand final, logo dan identitas visual | Selesai untuk MVP; nama sementara Bimbel Management, identitas dari institution_settings, text-based logo, tanpa upload logo, custom theme atau dark mode |
 | OD-02 | Field pendaftaran, aturan wajib/opsional, pendidikan, persetujuan wali dan retensi data | Selesai; field, verifikasi wali manual oleh admin, dan retensi manual 90 hari telah disetujui |
 | OD-03 | Batas keterlambatan dan apakah dapat dikonfigurasi per sesi | Selesai; default 15 menit, pengaturan institusi 0–120 menit, tanpa konfigurasi per sesi, snapshot saat sesi dibuka |
 | OD-04 | Field profil siswa yang dapat diubah tanpa persetujuan admin | Selesai; siswa hanya dapat mengubah nomor WhatsApp, alamat dan asal sekolah sesuai status pendidikan; password melalui endpoint khusus |
@@ -342,7 +345,7 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | OD-06 | Cara penyampaian token, kredensial sementara dan prosedur pemulihan password | Selesai; rincian dipisah menjadi OD-06A/06B/06C di spesifikasi teknis |
 | OD-02a | Mekanisme pembuktian persetujuan wali | Resolved; verifikasi manual admin melalui konfirmasi langsung, dicatat dengan metadata hasil, waktu, admin, versi kebijakan, dan catatan |
 | OD-02b | Pelaksanaan penghapusan atau anonimisasi setelah review retensi 90 hari | Resolved; tandai untuk review manual pada hari ke-90 dan anonimisasi manual oleh admin sesuai kebijakan, tanpa scheduler/penghapusan otomatis |
-| OD-07 | Target performa/beban terukur dan perkiraan jumlah peserta | Belum ditetapkan |
+| OD-07 | Target performa/beban terukur dan perkiraan jumlah peserta | Selesai; baseline 500 siswa, 50 pengguna aktif, 50 WebSocket, target latency/export dan pengukuran resource ditetapkan pada NFR-14/AC-24 |
 | OD-08 | Snapshot daftar peserta sesi dan penanganan pengecualian jadwal | Selesai; roster disnapshot saat open, pengecualian admin wajib alasan/audit, sesi planned dapat dikoreksi dan sesi open/closed mempertahankan snapshot |
 | OD-09 | Cakupan pertemuan, batas masa/jatah paket, aturan periode bulanan dan jatuh tempo | Selesai; coverage key, bulan kalender, paket, kuota, renewal dan jatuh tempo telah ditetapkan |
 | OD-10 | Format kuitansi, bukti transfer, kebijakan pembatalan dan koreksi tagihan | Selesai; PDF template tetap, tanpa upload bukti, void/audit dan invoice replacement telah ditetapkan |

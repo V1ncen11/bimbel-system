@@ -1,6 +1,6 @@
 # Daftar Pekerjaan Pengembangan MVP
 
-Versi 1.4 | Status: rencana awal | Acuan: PRD v1.6, ARCHITECTURE v1.5, DATABASE v1.4, API_SPEC v1.4, DESIGN_SYSTEM v1.4, AGENTS.md v1.4.
+Versi 1.5 | Status: rencana awal | Acuan: PRD v1.7, ARCHITECTURE v1.6, DATABASE v1.5, API_SPEC v1.5, DESIGN_SYSTEM v1.5, AGENTS.md v1.5.
 
 ## 1. Aturan eksekusi
 
@@ -37,7 +37,7 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 | [x] | DEC-001 | PLAN-001 | BE,DB | Selesaikan OD-02/04/05/06 terkait field, wali, privasi, profil, status pendaftaran, password sementara dan pemulihan; dokumentasikan keputusan pengguna. |
 | [x] | DEC-002 | PLAN-001 | BE,DB | Selesaikan OD-03/08 terkait keterlambatan, roster, perubahan jadwal dan penutupan sesi; dokumentasikan keputusan pengguna. |
 | [x] | DEC-003 | PLAN-001 | BE,DB | Selesaikan OD-09/10: cakupan tagihan, jatuh tempo, masa berlaku dan kuota paket, pengurangan/restorasi kuota, perpanjangan, bukti transfer, kuitansi dan pembatalan; dokumentasikan keputusan pengguna. |
-| [ ] | DEC-004 | PLAN-001 | UI,QA | Selesaikan OD-01/07: branding sementara/final dan target kapasitas terukur; catat persetujuan. |
+| [x] | DEC-004 | PLAN-001 | UI,QA | Selesaikan OD-01/07: branding sementara/final dan target kapasitas terukur; catat persetujuan. |
 
 ### Fase 1 — Fondasi project
 
@@ -109,7 +109,7 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 
 | Status | ID | Dependency | Skill | Pekerjaan dan kriteria penerimaan |
 |---|---|---|---|---|
-| [ ] | QA-001 | DASH-001,RT-005,REPORT-002,REPORT-004,BILL-006,PUBLIC-001,SETTINGS-001,DEC-004 | QA,BE,FE | Uji alur end-to-end dan petakan semua FR/NFR/AC PRD; test negatif, MySQL concurrency, keamanan, mobile, keyboard, loading dan timeout; catat hasil nyata. |
+| [ ] | QA-001 | DASH-001,RT-005,REPORT-002,REPORT-004,BILL-006,PUBLIC-001,SETTINGS-001,DEC-004 | QA,BE,FE | Uji alur end-to-end dan petakan semua FR/NFR/AC PRD; baseline DEC-004 500 siswa, 50 pengguna, 50 WebSocket, lonjakan absensi, latency/export, resource, race condition, keamanan, mobile, keyboard, loading dan timeout; catat hasil nyata. |
 | [ ] | QA-002 | QA-001 | QA | Perbaiki temuan terverifikasi sesuai scope; regresi lulus, target kapasitas disetujui diuji dan blocker tercatat. |
 | [ ] | DEPLOY-001 | QA-002 | BE,FE,RT | Dokumen dan konfigurasi deployment Nginx, PHP-FPM, Nuxt, MySQL, Reverb, queue worker, HTTPS/WSS untuk produksi; tanpa secret; backup dan rollback direncanakan. |
 | [ ] | DEPLOY-002 | DEPLOY-001 | QA,RT | Deploy ke environment yang disetujui, smoke test, restart service/reboot, backup/restore uji terisolasi dan dua perangkat; jangan klaim produksi siap jika belum diuji. |
@@ -125,6 +125,7 @@ Setiap baris memiliki ID, dependency, skill dan kriteria penerimaan spesifik. Re
 | 2026-12-01 | DEC-001 | Selesai | Dua keputusan tersisa disetujui dan disinkronkan: verifikasi wali manual oleh admin dengan metadata hasil, waktu, verifier, versi kebijakan, dan catatan; serta penandaan review manual 90 hari dengan anonimisasi manual oleh admin tanpa scheduler/penghapusan otomatis dan tanpa menghapus histori absensi/pembayaran. Acceptance criteria DEC-001 terpenuhi. Tidak ada task berikutnya dikerjakan, instalasi, perubahan environment, commit, atau push. |
 | 2026-12-01 | DEC-002 | Selesai | OD-03 dan OD-08 disinkronkan: toleransi default 15 menit dengan pengaturan institusi 0–120 menit, snapshot `late_after_at` saat open berdasarkan waktu mulai jadwal, tepat pada batas tetap Hadir, snapshot roster/jadwal, pengecualian admin beralasan dan teraudit, planned dapat dikoreksi, open/closed mempertahankan snapshot, pending menjadi absent tanpa menimpa status final, serta transaksi/locking untuk race check-in, koreksi dan close. Acceptance criteria DEC-002 terpenuhi. Tidak ada source aplikasi, instalasi, perubahan environment, commit, push, atau DEC-003 yang dikerjakan. |
 | 2026-12-01 | DEC-003 | Selesai | OD-09/10 disinkronkan: coverage key backend, bulan kalender, jatuh tempo opsional, snapshot harga/cakupan, paket dengan masa berlaku dan kuota, konsumsi dari attendance valid, larangan overlap, void/reissue, pembayaran pengganti, kuitansi PDF template tetap, tanpa cicilan/payment gateway/upload bukti, serta transaksi/locking/constraint/audit. Dependency BILL-006 diperbaiki agar menunggu BILL-005 sesuai PLAN-001. Acceptance criteria DEC-003 terpenuhi. Tidak ada source aplikasi, instalasi, perubahan environment, commit, push, atau DEC-004 yang dikerjakan. |
+| 2026-12-01 | DEC-004 | Selesai | OD-01/07 disinkronkan: nama sementara Bimbel Management, institution_settings sebagai sumber identitas, text-based logo, tanpa upload logo/custom theme/dark mode, serta baseline kapasitas 500 siswa, 50 pengguna aktif, 50 WebSocket, target latency/export, batas export, pengukuran resource, race condition dan single-server tanpa Redis/scaling horizontal. Acceptance criteria DEC-004 terpenuhi. Tidak ada source aplikasi, instalasi, perubahan environment, commit, push, atau task berikutnya yang dikerjakan. |
 
 ## 5. Prompt pertama (setelah dokumen disimpan)
 

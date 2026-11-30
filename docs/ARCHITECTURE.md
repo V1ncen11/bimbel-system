@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System |
-| Versi | 1.5 |
+| Versi | 1.6 |
 | Status | Rancangan teknis untuk ditinjau |
-| Acuan | docs/PRD.md v1.6 |
+| Acuan | docs/PRD.md v1.7 |
 | Bahasa | Indonesia |
 
 ## 1. Tujuan dan prinsip
@@ -230,11 +230,11 @@ Frontend tidak menggantikan constraint, transaksi, locking dan rate limiting bac
 
 ## 12. Deployment
 
-Target awal satu server Ubuntu untuk pengujian home lab, kemudian server produksi sesuai kebutuhan. Nginx merutekan halaman ke Nuxt Node, request API ke Laravel melalui PHP-FPM dengan document root `backend/public`, dan handshake WebSocket ke Reverb dengan header Upgrade/Connection yang sesuai. Jangan mengekspos root repository. Jalankan Nuxt production build, worker dan Reverb sebagai service yang restart otomatis (systemd atau Supervisor sesuai pilihan deployment). Gunakan akun non-root dan akses file minimum. MySQL berjalan lokal. Kelola sertifikat TLS dan firewall untuk deployment publik.
+Target awal satu server Ubuntu untuk pengujian home lab, kemudian server produksi sesuai kebutuhan. Nginx merutekan halaman ke Nuxt Node, request API ke Laravel melalui PHP-FPM dengan document root `backend/public`, dan handshake WebSocket ke Reverb dengan header Upgrade/Connection yang sesuai. Jangan mengekspos root repository. Jalankan Nuxt production build, worker dan Reverb sebagai service yang restart otomatis (systemd atau Supervisor sesuai pilihan deployment). Gunakan akun non-root dan akses file minimum. MySQL berjalan lokal. Kelola sertifikat TLS dan firewall untuk deployment publik. Baseline DEC-004 adalah 500 siswa, 50 pengguna aktif, 50 koneksi WebSocket, 50 request absensi/10 detik, serta target latency/export AC-24.
 
 Urutan rilis: backup → install dependency terkunci → build frontend → konfigurasi environment → migration terkontrol → restart/reload service dan worker → smoke test API, autentikasi, channel, absensi dan ekspor. Jangan menjalankan migration destruktif tanpa review dan backup. Dokumentasikan prosedur rollback; rollback kode tidak otomatis membatalkan perubahan skema.
 
-Kapasitas server belum ditentukan; ukur CPU, RAM, disk, jumlah koneksi WebSocket dan queue latency dengan beban realistis. Home lab bukan bukti kesiapan produksi. Redis dan scaling horizontal di luar rancangan awal; evaluasi bila pengujian menunjukkan kebutuhan.
+Dokumentasikan spesifikasi environment, data, concurrency, durasi, CPU, RAM, disk, koneksi database, latency API, queue latency, failed jobs dan koneksi WebSocket saat pengujian baseline. Home lab bukan bukti kesiapan produksi. Pertahankan single-server deployment dengan Laravel, Nuxt, MySQL, database queue dan Reverb. Redis, scaling horizontal, microservices dan Kubernetes di luar scope MVP.
 
 ## 13. Strategi pengujian dan urutan implementasi
 
@@ -242,6 +242,7 @@ Kapasitas server belum ditentukan; ukur CPU, RAM, disk, jumlah koneksi WebSocket
 - Frontend: loading/disabled, error dan input preservation, layout responsif, session expiry dan aksesibilitas.
 - Integrasi: dua browser berbeda untuk event real-time, channel tidak sah, disconnect/reconnect, event ganda dan perubahan status sesi. Uji queue/worker/Reverb sungguhan untuk alur end-to-end.
 - Deployment: HTTPS/WSS, restart service, backup/restore dan smoke test.
+- Kapasitas: uji 500 siswa, 50 pengguna aktif, 50 koneksi WebSocket, lonjakan absensi, latency p95, export dan race condition sesuai AC-24; export dibatasi backend agar tidak mengganggu transaksi utama.
 
 Urutan: setup → auth → pendaftaran → mata pelajaran/program/kelas/jadwal/kepesertaan → billing dan payment REST → absensi REST dengan validasi pelunasan → WebSocket → kuitansi dan laporan kehadiran/keuangan → testing/deployment. Setiap task harus mengikuti PRD dan spesifikasi terkait, lulus pengujian relevan dan memiliki perubahan terdokumentasi. Detail acceptance criteria per task ada di TASKS.md.
 
@@ -255,6 +256,6 @@ Urutan: setup → auth → pendaftaran → mata pelajaran/program/kelas/jadwal/k
 | Brand, komponen dan loading visual | DESIGN_SYSTEM.md |
 | Aturan coding agent dan skill | AGENTS.md dan .agents/skills/ |
 | Task, dependensi dan kriteria lulus | TASKS.md |
-| Beban | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
+| Beban | Baseline DEC-004/PRD NFR-14 dan AC-24; verifikasi aktual pada QA-001 |
 
 Dokumen ini tidak menggantikan PRD. Detail teknis yang masih perlu ditinjau adalah origin, prefix API, struktur folder, dan nama event/channel; penyimpanan token serta snapshot roster/jadwal mengikuti keputusan DEC-002. Jika terdapat konflik, catat dan selesaikan bersama pemilik produk sebelum melanjutkan. Jangan mengarang keputusan produk yang belum disepakati.

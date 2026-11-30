@@ -1,6 +1,6 @@
 # AGENTS.md — Pedoman Coding Agent
 
-Versi: 1.4 | Bahasa dokumentasi dan komunikasi: Indonesia
+Versi: 1.5 | Bahasa dokumentasi dan komunikasi: Indonesia
 
 ## 1. Tujuan dan cakupan
 
@@ -87,7 +87,7 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 - SSR untuk halaman publik dan rendering client-side dashboard sesuai arsitektur. Jangan menjalankan browser-only API pada SSR; lindungi akses halaman dan tangani expiry session.
 - Gunakan client API terpusat sesuai kontrak, cookie credentials dan CSRF. Jangan menyimpan secret, password sementara, token absensi, atau token autentikasi sensitif di localStorage/sessionStorage.
 - Profil siswa memakai whitelist: siswa hanya dapat mengubah nomor WhatsApp, alamat, dan asal sekolah sesuai status pendidikan; password melalui endpoint khusus. Field identitas, pendidikan, wali, status akun, program, kelas, dan nomor induk read-only bagi siswa.
-- Ikuti DESIGN_SYSTEM: primary `#712CF9`, purple topbar, white sidebar admin, surface putih, light mode, Plus Jakarta Sans sebagai usulan font, Tailwind dan layout responsif.
+- Ikuti DESIGN_SYSTEM: identitas default Bimbel Management dari `institution_settings`, text-based logo, primary `#712CF9`, purple topbar, white sidebar admin, surface putih, light mode, Plus Jakarta Sans sebagai usulan font, Tailwind dan layout responsif. Jangan hardcode nama lembaga, menyediakan custom theme/dark mode, memakai emoji/ikon dekoratif, atau membuat klaim promosi tanpa data aktual.
 - Dilarang menggunakan emoji pada seluruh UI. Dilarang ikon dekoratif pada section, judul/subjudul, card program, harga, statistik dan keunggulan. Jangan menempel ikon pada setiap elemen.
 - Ikon fungsional hanya jika membantu navigasi/kontrol, misalnya sidebar, pencarian, tutup modal, show/hide password dan spinner. Utamakan tipografi, whitespace, warna dan garis pembatas. Hindari gradient, shadow dan dekorasi berlebihan.
 - Gunakan komponen bersama untuk button, input, form error, table, modal, toast, skeleton, pagination dan empty state. Pastikan label, focus, keyboard, kontras dan status tekstual dapat diakses.
@@ -117,6 +117,7 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 - Jangan menjalankan `migrate:fresh`, `db:wipe`, `git reset --hard`, force push, penghapusan data atau perintah destruktif lain tanpa persetujuan eksplisit dan verifikasi target. Lindungi perubahan user yang belum di-commit.
 - Jangan commit `.env`, secret, kredensial, dump produksi, data pribadi atau bukti transfer asli. Gunakan `.env.example` tanpa secret.
 - Lindungi akses file/kuitansi/laporan, validasi upload, batasi data respons, dan cegah formula injection pada export Excel. Gunakan HTTPS/WSS pada deployment produksi.
+- Baseline performa MVP: 500 siswa, 50 pengguna aktif, 50 koneksi WebSocket, 50 request absensi/10 detik, p95 REST 1.000 ms, submit absensi/konfirmasi pembayaran 2.000 ms, event setelah commit 3 detik, export XLSX 5.000 baris/PDF 1.000 baris 30 detik. Batasi export di backend, ukur resource dan race condition dengan MySQL; single-server tetap digunakan, tanpa Redis/scaling horizontal/microservices/Kubernetes.
 
 ## 11. Pengujian dan Definition of Done
 

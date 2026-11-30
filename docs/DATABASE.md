@@ -2,9 +2,9 @@
 
 | Metadata | Nilai |
 |---|---|
-| Versi | 1.4 |
+| Versi | 1.5 |
 | Status | Rancangan teknis untuk review |
-| Acuan | PRD v1.6, ARCHITECTURE v1.5, keputusan paket terbaru |
+| Acuan | PRD v1.7, ARCHITECTURE v1.6, keputusan paket terbaru |
 | DBMS | MySQL / InnoDB |
 
 ## 1. Tujuan dan konvensi
@@ -310,7 +310,7 @@ IDX(payment_id,occurred_at). Append-only, tanpa updated_at. Koreksi nominal dila
 | email | VARCHAR(254)? | Kontak publik |
 | logo_path | VARCHAR(255)? | Logo storage |
 
-Singleton id=1 (CHECK id=1; seed/upsert terkontrol). Tidak ada institution_id di setiap tabel karena single-tenant. Jangan menyimpan secret aplikasi di tabel ini.
+Singleton id=1 (CHECK id=1; seed/upsert terkontrol). Tidak ada institution_id di setiap tabel karena single-tenant. Nama, alamat, kontak dan identitas lembaga dibaca terpusat dari tabel ini; MVP memakai text-based logo, sedangkan upload `logo_path` ditunda dan bukan blocker setup. Jangan menyimpan secret aplikasi di tabel ini.
 
 ## 4. ERD Mermaid
 
@@ -425,4 +425,4 @@ Seeder hanya data dummy untuk development/testing. Admin awal dibuat melalui per
 
 Keputusan terbaru: paket wajib memiliki jumlah pertemuan dan masa berlaku; siswa dinonaktifkan tanpa penghapusan rutin. DEC-003 memfinalisasi coverage key, periode kalender, kuota, masa berlaku, renewal, konsumsi, void/reissue, pembayaran pengganti dan kuitansi. Status planned, snapshot pending, satu enrollment berkelanjutan, periode paket inklusif, konsumsi berdasarkan hadir/terlambat, dan larangan paket tumpang tindih kini menjadi aturan yang disepakati.
 
-DEC-001 menyelesaikan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara, reset admin-assisted, dan token absensi. DEC-002 menyelesaikan toleransi keterlambatan, snapshot roster, perubahan jadwal, pengecualian admin, dan penutupan sesi. DEC-003 menyelesaikan coverage key, periode paket/bulanan, konsumsi kuota, renewal, bukti transfer, kuitansi, void, koreksi invoice dan pembayaran pengganti. OD-07 kapasitas tetap terbuka. Finalisasi sebelum migration/fitur terdampak. API_SPEC harus mengacu skema ini setelah review. Konflik dengan PRD/ARCHITECTURE harus diselesaikan sebelum coding; jangan diam-diam mengubah scope.
+DEC-001 menyelesaikan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara, reset admin-assisted, dan token absensi. DEC-002 menyelesaikan toleransi keterlambatan, snapshot roster, perubahan jadwal, pengecualian admin, dan penutupan sesi. DEC-003 menyelesaikan coverage key, periode paket/bulanan, konsumsi kuota, renewal, bukti transfer, kuitansi, void, koreksi invoice dan pembayaran pengganti. DEC-004 menetapkan baseline kapasitas; pengujian aktual dilakukan pada QA-001. Finalisasi sebelum migration/fitur terdampak. API_SPEC harus mengacu skema ini setelah review. Konflik dengan PRD/ARCHITECTURE harus diselesaikan sebelum coding; jangan diam-diam mengubah scope.

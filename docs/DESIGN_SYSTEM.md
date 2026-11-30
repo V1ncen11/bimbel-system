@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.4 |
+| Versi | 1.5 |
 | Status | Rancangan awal untuk ditinjau |
-| Acuan | PRD v1.6, ARCHITECTURE v1.5, DATABASE v1.4, API_SPEC v1.4 |
+| Acuan | PRD v1.7, ARCHITECTURE v1.6, DATABASE v1.5, API_SPEC v1.5 |
 | Bahasa antarmuka | Indonesia |
 
 ## 1. Tujuan dan arah visual
@@ -58,7 +58,7 @@ Definisikan token terpusat melalui CSS variables dan integrasi Tailwind sesuai v
 
 ## 4. Layout website publik
 
-Navbar violet dengan logo dan nama lembaga di kiri, menu Beranda, Tentang, Program, Kontak, serta Masuk/Daftar. Mobile memakai menu collapsible. Hero putih dengan headline, deskripsi, CTA, dan visual edukasi opsional. Urutan section usulan: hero, program, keunggulan, cara mendaftar, FAQ, kontak, footer ungu gelap. Konten promosi belum ditentukan; jangan mengarang testimoni, jumlah siswa atau klaim keberhasilan.
+Navbar violet dengan text-based logo sementara dan nama lembaga dari `institution_settings` di kiri, menu Beranda, Tentang, Program, Kontak, serta Masuk/Daftar. Jangan hardcode nama lembaga pada komponen. Mobile memakai menu collapsible. Hero putih dengan headline, deskripsi, CTA, dan visual edukasi opsional. Urutan section usulan: hero, program, keunggulan, cara mendaftar, FAQ, kontak, footer ungu gelap. Konten promosi belum ditentukan; jangan mengarang testimoni, jumlah siswa, statistik atau klaim keberhasilan. Upload logo, custom theme dan dark mode di luar MVP.
 
 Card program menggunakan data API program aktif dan dipublikasikan: nama, deskripsi, harga rupiah, jenis biaya (per pertemuan/bulan/paket), dan kuota/masa berlaku jika relevan. CTA daftar menuju formulir dengan pilihan program terkait. Loading, error, empty state wajib tersedia. Tidak ada pembayaran online atau checkout payment gateway.
 
@@ -72,6 +72,7 @@ Card program menggunakan data API program aktif dan dipublikasikan: nama, deskri
 - Halaman master data: heading dan tambah data, pencarian/filter, tabel, pagination, aksi edit/nonaktif sesuai hak akses. Jangan gunakan hapus permanen untuk siswa.
 - Form program mendukung jenis biaya, harga, kuota dan masa berlaku paket jika relevan, publikasi dan status aktif. Mata pelajaran dinamis. Form pembayaran menampilkan nominal tagihan read-only, metode tunai/transfer, reference number transfer opsional, dan konfirmasi pembayaran penuh. Tidak ada cicilan, upload bukti transfer, atau nominal pembayaran sebagian. Invoice/payment void diberi penanda jelas dan tidak menghapus histori.
 - Laporan absensi dan keuangan menyediakan filter, ringkasan dan export PDF/XLSX sesuai kontrak API; kuitansi PDF tersedia pada pembayaran valid.
+- Export menampilkan batas baris dan pesan validasi dalam bahasa Indonesia jika melebihi batas backend: XLSX maksimal 5.000 baris dan PDF maksimal 1.000 baris.
 
 ## 6. Layout portal siswa (usulan)
 
@@ -137,4 +138,4 @@ Bahasa Indonesia, mata uang IDR (contoh Rp250.000), tanggal Indonesia dan waktu 
 
 ## 13. Keputusan terbuka dan batasan
 
-Layout admin A dan warna navbar disepakati. Detail landing page, portal siswa, font, ukuran, komponen dan grafik di atas adalah rekomendasi awal untuk ditinjau. Branding lembaga, aset ilustrasi, konten, library chart dan wireframe final belum ditentukan. Dark mode, payment gateway dan fitur di luar PRD tidak termasuk MVP. Jika ada konflik aturan bisnis, rujuk PRD dan minta keputusan sebelum mengubah scope. Dokumen ini adalah panduan desain, bukan implementasi atau hasil pengujian UI.
+Layout admin A dan warna navbar disepakati. Detail landing page, portal siswa, font, ukuran, komponen dan grafik di atas adalah rekomendasi awal untuk ditinjau. Branding MVP menggunakan Bimbel Management, institution_settings, dan text-based logo; branding final, aset ilustrasi, konten, library chart dan wireframe final dapat ditetapkan kemudian. Dark mode, custom theme, upload logo, payment gateway dan fitur di luar PRD tidak termasuk MVP. Jika ada konflik aturan bisnis, rujuk PRD dan minta keputusan sebelum mengubah scope. Dokumen ini adalah panduan desain, bukan implementasi atau hasil pengujian UI.

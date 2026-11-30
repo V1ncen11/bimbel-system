@@ -2,9 +2,9 @@
 
 | Metadata | Nilai |
 |---|---|
-| Versi | 1.4 |
+| Versi | 1.5 |
 | Status | Rancangan kontrak untuk review |
-| Acuan | PRD v1.6, ARCHITECTURE v1.5, DATABASE v1.4 |
+| Acuan | PRD v1.7, ARCHITECTURE v1.6, DATABASE v1.5 |
 | Bahasa | Indonesia; identifier bahasa Inggris |
 
 ## 1. Konvensi umum
@@ -189,7 +189,7 @@ Server mengambil nominal invoice, lock enrollment/invoice, cek invoice issued da
 | GET | /admin/institution | Data pengaturan lembaga |
 | PATCH | /admin/institution | name,description,address,phone,email |
 
-Laporan attendance menggunakan session_date lokal; pending terpisah dari Alpa. Finance menggunakan paid_at, payment valid untuk pemasukan; void dan invoice void dipisahkan. Kuitansi PDF template tetap memuat nomor unik, identitas lembaga/siswa, program, cakupan, nominal, metode, tanggal pembayaran dan status valid/VOID; hanya pembayaran valid yang menerbitkan kuitansi. Ringkasan dan ekspor menggunakan query filter yang sama. Jika perlu ringkasan tagihan, tampilkan terpisah dari pemasukan; jangan mencampur periode issued_at dan paid_at tanpa label. Respons laporan list memiliki `summary` selain data/meta/links. PDF Content-Type application/pdf, XLSX application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, Content-Disposition attachment dengan nama file aman. Proteksi akses dan formula injection Excel. Jangan URL file publik permanen. Frontend menangani JSON error walaupun meminta file.
+Laporan attendance menggunakan session_date lokal; pending terpisah dari Alpa. Finance menggunakan paid_at, payment valid untuk pemasukan; void dan invoice void dipisahkan. Kuitansi PDF template tetap memuat nomor unik, identitas lembaga/siswa, program, cakupan, nominal, metode, tanggal pembayaran dan status valid/VOID; hanya pembayaran valid yang menerbitkan kuitansi. Ringkasan dan ekspor menggunakan query filter yang sama. Jika perlu ringkasan tagihan, tampilkan terpisah dari pemasukan; jangan mencampur periode issued_at dan paid_at tanpa label. Respons laporan list memiliki `summary` selain data/meta/links. PDF Content-Type application/pdf, XLSX application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, Content-Disposition attachment dengan nama file aman. Backend membatasi export XLSX maksimal 5.000 baris dan PDF maksimal 1.000 baris; jika terlampaui kembalikan error validasi yang jelas. Target baseline masing-masing maksimal 30 detik, tanpa mengganggu transaksi utama. Proteksi akses dan formula injection Excel. Jangan URL file publik permanen. Frontend menangani JSON error walaupun meminta file.
 
 ## 10. Error code dan status HTTP
 
@@ -268,4 +268,4 @@ DEC-001: approval siswa di bawah umur wajib memeriksa verifikasi wali manual mel
 
 ## 13. Keputusan terbuka dan sinkronisasi
 
-Kontrak ini merupakan usulan teknis, bukan implementasi yang telah diuji. DEC-001 telah menetapkan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara 24 jam, reset admin-assisted, dan token absensi dengan rate limit/rotasi. DEC-002 telah menetapkan toleransi keterlambatan dan snapshot roster/jadwal. DEC-003 telah menetapkan coverage key, periode paket/bulanan, konsumsi kuota, renewal, bukti transfer, kuitansi, void, koreksi invoice dan pembayaran pengganti. Sebelum task terdampak, selesaikan OD-07 kapasitas. Nama endpoint, pagination default, channel admin.dashboard, method aksi dan kode error adalah keputusan desain yang diusulkan di dokumen ini. Tidak menambah fitur di luar PRD. Versi framework belum ditetapkan. Jangan coding bagian yang masih bergantung keputusan terbuka sebelum review; bila kontrak berubah perbarui dokumen dan task terkait dalam commit yang sama.
+Kontrak ini merupakan usulan teknis, bukan implementasi yang telah diuji. DEC-001 telah menetapkan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara 24 jam, reset admin-assisted, dan token absensi dengan rate limit/rotasi. DEC-002 telah menetapkan toleransi keterlambatan dan snapshot roster/jadwal. DEC-003 telah menetapkan coverage key, periode paket/bulanan, konsumsi kuota, renewal, bukti transfer, kuitansi, void, koreksi invoice dan pembayaran pengganti. DEC-004 telah menetapkan identitas MVP dan baseline kapasitas; hasil aktual diverifikasi pada QA-001. Nama endpoint, pagination default, channel admin.dashboard, method aksi dan kode error adalah keputusan desain yang diusulkan di dokumen ini. Tidak menambah fitur di luar PRD. Versi framework belum ditetapkan. Jangan coding bagian yang masih bergantung keputusan terbuka sebelum review; bila kontrak berubah perbarui dokumen dan task terkait dalam commit yang sama.
