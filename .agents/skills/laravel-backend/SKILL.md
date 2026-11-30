@@ -17,11 +17,13 @@ Baca AGENTS.md, PRD, ARCHITECTURE, API_SPEC, DATABASE dan task terkait. Gunakan 
 6. Uji kasus positif, negatif, akses lintas role dan ownership. Periksa diff dan laporkan hasil nyata.
 
 ## Aturan domain
-- Pendaftaran mandiri pending sampai disetujui, pendaftaran admin mengikuti aktivasi yang disepakati. Siswa berhenti dinonaktifkan, histori dipertahankan.
+- Pendaftaran mandiri pending sampai disetujui; akun pending/rejected boleh login dengan akses terbatas status/minimum info/logout, tetapi tidak boleh mengakses portal siswa aktif. Rejected dapat resubmit dengan akun yang sama. Pendaftaran admin menghasilkan password sementara acak 24 jam yang ditampilkan sekali dengan no-store dan wajib diganti. Siswa berhenti dinonaktifkan, histori dipertahankan.
+- Validasi `education_status` (`schooling`, `not_yet_schooling`, `graduated`) harus kondisional: school_name dan education_level wajib untuk `schooling` dan `graduated`, serta NULL untuk `not_yet_schooling`. Data wali wajib untuk siswa di bawah umur; admin harus memverifikasi konfirmasi langsung dan mencatat hasil, waktu, actor, versi kebijakan, serta catatan sebelum approval. Jangan gunakan OTP, tanda tangan digital, upload KTP, atau integrasi pihak ketiga.
 - Program, mata pelajaran dan harga dinamis; keanggotaan kelas konsisten dengan enrollment.
 - Tagihan manual, snapshot harga, biaya per pertemuan/bulan/paket. Pembayaran penuh tunai/transfer, tanpa cicilan atau payment gateway. Cegah pembayaran/tagihan ganda; koreksi dengan audit dan alasan.
-- Absensi memerlukan akun aktif, keanggotaan sah, sesi terbuka, token valid, pelunasan cakupan terkait dan kuota/masa berlaku paket jika relevan. Cegah duplikasi; admin override hanya sesuai aturan audit. Jangan memblokir login karena tagihan.
+- Absensi memerlukan akun aktif, keanggotaan sah, sesi terbuka, token valid, pelunasan cakupan terkait dan kuota/masa berlaku paket jika relevan. Terapkan maksimal lima percobaan token salah per menit per siswa-sesi; admin dapat merotasi token aktif dan wajib mencatat audit. Cegah duplikasi; admin override hanya sesuai aturan audit. Jangan memblokir login karena tagihan.
 - Laporan dan kuitansi terotorisasi, filter konsisten, lindungi file dan cegah formula injection XLSX.
+- Pending/rejected yang mencapai 90 hari ditandai untuk review manual; anonimisasi hanya melalui aksi admin sesuai kebijakan, tanpa scheduler/penghapusan otomatis dan tanpa menghapus histori absensi/pembayaran.
 
 ## Selesai bila
 Kontrak dan aturan bisnis terpenuhi, test relevan lulus, tidak ada perubahan di luar task; catat blocker jika belum dapat diverifikasi.

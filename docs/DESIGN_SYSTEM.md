@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.0 |
+| Versi | 1.2 |
 | Status | Rancangan awal untuk ditinjau |
-| Acuan | PRD v1.2, ARCHITECTURE v1.1, DATABASE v1.0, API_SPEC v1.0 |
+| Acuan | PRD v1.4, ARCHITECTURE v1.3, DATABASE v1.2, API_SPEC v1.2 |
 | Bahasa antarmuka | Indonesia |
 
 ## 1. Tujuan dan arah visual
@@ -77,7 +77,11 @@ Card program menggunakan data API program aktif dan dipublikasikan: nama, deskri
 
 Desktop memakai topbar ungu dengan navigasi horizontal; mobile memakai bottom navigation yang tidak menutupi konten. Menu utama: Beranda, Jadwal, Absensi, Tagihan, Profil. Riwayat kehadiran, kelas, pembayaran dan kuitansi tersedia dari halaman terkait. Tampilkan salam, sesi aktif, jadwal mendatang, tagihan dan status paket jika relevan. Prioritaskan akses absensi melalui HP.
 
-Absensi: tampilkan kelas, sesi, status pembayaran dan input token enam digit (string, menjaga nol di depan). Tombol submit hanya tersedia ketika syarat terpenuhi berdasarkan informasi API. Jika belum lunas, paket berakhir/habis, sesi tertutup atau sudah absen, tampilkan alasan yang spesifik. Siswa tetap dapat mengakses portal dan riwayatnya. Backend tetap menentukan validitas akhir. Jangan menampilkan token sesi kepada siswa melalui API/event.
+Absensi: tampilkan kelas, sesi, status pembayaran dan input token enam digit (string, menjaga nol di depan). Tombol submit hanya tersedia ketika syarat terpenuhi berdasarkan informasi API. Jika belum lunas, paket berakhir/habis, sesi tertutup, rate limit tercapai atau sudah absen, tampilkan alasan yang spesifik. Siswa tetap dapat mengakses portal dan riwayatnya. Backend tetap menentukan validitas akhir. Jangan menampilkan token sesi kepada siswa melalui API/event.
+
+Pendaftaran menggunakan conditional form untuk status pendidikan `schooling`, `not_yet_schooling`, dan `graduated`. Asal sekolah dan tingkat pendidikan wajib untuk schooling/graduated, disembunyikan dan dikosongkan untuk not_yet_schooling, serta memakai label Asal Sekolah Terakhir/Pendidikan Terakhir untuk graduated. Nama sekolah berupa text input dan tingkat pendidikan berupa select jenjang. Nomor WhatsApp dan persetujuan privasi wajib; data wali wajib untuk siswa di bawah umur. Pada review admin, tampilkan status verifikasi wali manual, waktu, verifier, versi kebijakan, dan catatan konfirmasi; approval harus terblokir bila belum terkonfirmasi. Tampilkan penjelasan privasi tanpa mengumpulkan data di luar scope.
+
+Pending dan rejected memiliki halaman status terbatas setelah login: status, informasi minimum, dan logout; rejected juga memiliki aksi pengajuan ulang. Jangan tampilkan navigasi portal siswa aktif sebelum akun approved dan active. Password sementara admin-registration hanya ditampilkan sekali kepada admin terotorisasi; jangan menyimpan atau menampilkan ulang credential. Siswa melihat field nama, email, tanggal lahir, jenis kelamin, status pendidikan, tingkat pendidikan, data wali, status akun, program, kelas, dan nomor induk sebagai read-only; siswa hanya dapat mengubah nomor WhatsApp, alamat, asal sekolah yang sesuai status, serta password melalui halaman khusus.
 
 ## 7. Komponen reusable
 
@@ -129,6 +133,7 @@ Bahasa Indonesia, mata uang IDR (contoh Rp250.000), tanggal Indonesia dan waktu 
 - Monitoring diperbarui ketika event diterima dan sinkron kembali setelah reconnect.
 - Tidak ada akses data lintas siswa; UI tidak menggantikan authorization backend.
 - Loading, empty, success, error, disconnected states diuji; reduced motion dihormati.
+- Conditional validation pendidikan, akses terbatas pending/rejected, forced password change, dan feedback password sementara diuji tanpa menyimpan credential di browser.
 
 ## 13. Keputusan terbuka dan batasan
 

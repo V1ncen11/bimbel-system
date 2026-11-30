@@ -2,9 +2,9 @@
 
 | Metadata | Nilai |
 |---|---|
-| Versi | 1.0 |
+| Versi | 1.2 |
 | Status | Rancangan teknis untuk review |
-| Acuan | PRD v1.2, ARCHITECTURE v1.1, keputusan paket terbaru |
+| Acuan | PRD v1.4, ARCHITECTURE v1.3, keputusan paket terbaru |
 | DBMS | MySQL / InnoDB |
 
 ## 1. Tujuan dan konvensi
@@ -15,7 +15,7 @@ Skema mendukung satu lembaga, akun admin dan siswa, pendaftaran, program dinamis
 - Gunakan utf8mb4, InnoDB, FK RESTRICT untuk data historis; tidak ada cascade delete yang menghapus transaksi. Status menggunakan VARCHAR dan CHECK yang sesuai pada versi MySQL yang dipilih, serta validasi aplikasi. Jangan menggunakan FLOAT untuk uang.
 - Rupiah DECIMAL(12,2), nonnegatif; validasi pembayaran sesuai nominal tagihan. DATE/TIME untuk kalender lokal Asia/Jakarta; DATETIME(6) UTC untuk kejadian aktual. Rentang tanggal laporan mengikuti zona lokal.
 - `UQ` = unique constraint, `IDX` = index nonunik, `FK` = foreign key. Index FK dapat menggunakan prefix index komposit yang sudah sesuai; hindari index redundan.
-- Data siswa/program/kelas dinonaktifkan, bukan dihapus rutin. Data transaksi historis dipertahankan sesuai kebijakan retensi yang belum ditetapkan.
+- Data siswa/program/kelas dinonaktifkan, bukan dihapus rutin. Pendaftaran pending/rejected yang mencapai 90 hari ditinjau manual dan dapat dianonimkan admin sesuai kebijakan; histori transaksi, absensi, dan audit yang diperlukan dipertahankan.
 
 ## 2. Daftar tabel
 
@@ -23,11 +23,11 @@ Skema mendukung satu lembaga, akun admin dan siswa, pendaftaran, program dinamis
 |---|---|
 | Identitas | users, students, registrations |
 | Akademik | programs, subjects, program_subjects, classes, enrollments, class_students, schedules |
-| Absensi | attendance_sessions, attendances, attendance_logs |
+| Absensi | attendance_sessions, attendance_session_logs, attendances, attendance_logs |
 | Keuangan | invoices, payments, payment_logs |
 | Lembaga | institution_settings |
 
-Total 17 tabel bisnis. Snapshot peserta menggunakan baris attendances berstatus pending sehingga tidak memerlukan tabel snapshot tambahan. Tabel jobs, failed_jobs, sessions, password_reset_tokens, notifications dan job_batches (jika diperlukan) adalah tabel pendukung Laravel, tidak termasuk hitungan. Jangan membuat personal_access_tokens kecuali kebutuhan API token benar-benar muncul; autentikasi browser menggunakan session Sanctum.
+Total 18 tabel bisnis. Snapshot peserta menggunakan baris attendances berstatus pending sehingga tidak memerlukan tabel snapshot tambahan. Tabel jobs, failed_jobs, sessions, password_reset_tokens, notifications dan job_batches (jika diperlukan) adalah tabel pendukung Laravel, tidak termasuk hitungan. Jangan membuat personal_access_tokens kecuali kebutuhan API token benar-benar muncul; autentikasi browser menggunakan session Sanctum.
 
 ## 3. Kamus data
 
@@ -43,10 +43,12 @@ Notasi ringkas pada tabel berikut adalah spesifikasi migration, bukan SQL siap e
 | role | VARCHAR(16) | admin, student |
 | status | VARCHAR(16) | pending, active, rejected, inactive |
 | must_change_password | BOOLEAN | default false |
+| temporary_password_issued_at | DATETIME? | UTC; waktu password sementara terakhir diterbitkan |
+| temporary_password_expires_at | DATETIME? | UTC; wajib diisi untuk password sementara yang masih berlaku |
 | email_verified_at | DATETIME? | Jika verifikasi email dipakai |
 | remember_token | VARCHAR(100)? | Jika fitur remember me dipakai |
 
-IDX(role,status). Akun pending tidak boleh mengakses portal. Siswa dinonaktifkan bersama akun, session dicabut. Status users adalah sumber status akses, tidak diduplikasi di students.
+IDX(role,status). Akun pending/rejected hanya boleh mengakses endpoint terbatas; inactive tidak boleh mengakses fitur siswa. Siswa dinonaktifkan bersama akun, session dicabut. Status users adalah sumber status akses, tidak diduplikasi di students.
 
 ### 3.2 students
 
@@ -54,16 +56,22 @@ IDX(role,status). Akun pending tidak boleh mengakses portal. Siswa dinonaktifkan
 |---|---|---|
 | user_id | BIGINT | FK users, UQ |
 | student_number | VARCHAR(32) | UQ, nomor otomatis |
-| gender | VARCHAR(20)? | Daftar nilai menunggu OD-02 |
+| gender | VARCHAR(20)? | Opsional; nilai divalidasi oleh aplikasi |
 | birth_date | DATE? | Validasi tanggal |
 | school_name | VARCHAR(150)? | Asal sekolah |
-| education_level | VARCHAR(50)? | Tingkat/kelas sekolah |
+| education_status | VARCHAR(24) | schooling, not_yet_schooling, graduated |
+| education_level | VARCHAR(50)? | Jenjang pendidikan; wajib untuk schooling/graduated, NULL untuk not_yet_schooling |
 | address | TEXT? | Data pribadi |
 | phone | VARCHAR(25)? | WhatsApp, bukan numerik |
 | guardian_name | VARCHAR(150)? | Data wali |
 | guardian_phone | VARCHAR(25)? | Data wali |
+| guardian_consent_at | DATETIME? | UTC; waktu persetujuan wali dicatat |
+| guardian_consent_method | VARCHAR(32)? | `manual_admin`; konfirmasi langsung wali |
+| guardian_consent_verified_by | BIGINT? | FK users; admin yang memverifikasi |
+| guardian_consent_policy_version | VARCHAR(32)? | Versi kebijakan yang dikonfirmasi |
+| guardian_consent_note | TEXT? | Catatan konfirmasi admin |
 
-Nama dan email bersumber dari users. Field biodata merupakan usulan teknis; wajib/opsional, persetujuan wali dan field editable menunggu OD-02/04. Jangan mengumpulkan data ekstra tanpa kebutuhan.
+Nama dan email bersumber dari users. `education_status` wajib dan menentukan conditional validation `school_name`/`education_level`. Field pendaftaran wajib/opsional dan field editable mengikuti keputusan DEC-001. Data wali wajib untuk siswa di bawah umur. Approval mensyaratkan metadata verifikasi wali lengkap; wali tidak memiliki akun. Jangan mengumpulkan data ekstra tanpa kebutuhan.
 
 ### 3.3 registrations
 
@@ -74,11 +82,19 @@ Nama dan email bersumber dari users. Field biodata merupakan usulan teknis; waji
 | source | VARCHAR(16) | self, admin |
 | status | VARCHAR(16) | pending, approved, rejected |
 | profile_data | JSON | Snapshot biodata pendaftaran, whitelist |
+| privacy_consent_at | DATETIME | UTC; waktu persetujuan kebijakan privasi |
+| privacy_policy_version | VARCHAR(32) | Versi kebijakan yang disetujui |
+| guardian_consent_at | DATETIME? | UTC; wajib untuk siswa di bawah umur |
+| guardian_consent_method | VARCHAR(32)? | `manual_admin`; konfirmasi langsung wali |
+| guardian_consent_verified_by | BIGINT? | FK users; admin yang memverifikasi |
+| guardian_consent_policy_version | VARCHAR(32)? | Versi kebijakan yang dikonfirmasi |
+| guardian_consent_note | TEXT? | Catatan konfirmasi admin |
+| resubmission_count | INT UNSIGNED | default 0; jumlah pengajuan ulang dengan akun yang sama |
 | reviewed_by | BIGINT? | FK users, admin |
 | reviewed_at | DATETIME? | UTC |
 | review_note | TEXT? | Alasan penolakan/keterangan |
 
-IDX(status,created_at). Buat akun pending dan registration dalam satu transaksi; email unik users mencegah pengajuan pending ganda. Jangan simpan password di JSON. Approval mengunci akun dan registration, membuat students serta enrollments dan class_students secara atomik. Pendaftaran admin langsung approved, wajib ganti password sementara. Mekanisme daftar ulang setelah penolakan dan akses status pra-aktivasi menunggu OD-05/06; jangan membuat akun duplikat.
+IDX(status,created_at). Buat akun pending dan registration dalam satu transaksi; email unik users mencegah pengajuan pending ganda. Jangan simpan password di JSON. Approval mengunci akun dan registration, membuat students serta enrollments dan class_students secara atomik, dan menolak siswa di bawah umur tanpa metadata verifikasi wali lengkap. Pendaftaran admin langsung approved, wajib ganti password sementara 24 jam. Pendaftar rejected mengajukan ulang dengan record users/registrations yang sama: status dikembalikan ke pending, `resubmission_count` dinaikkan, dan tidak dibuat akun duplikat. Pendaftaran pending/rejected yang mencapai 90 hari ditandai untuk review manual; anonimisasi dilakukan manual oleh admin sesuai kebijakan tanpa scheduler/penghapusan otomatis. Histori absensi, pembayaran, dan audit yang diperlukan dipertahankan.
 
 ### 3.4 programs
 
@@ -179,9 +195,20 @@ UQ(class_id,day_of_week,start_time), IDX(class_id,is_active). Tolak jadwal bentr
 | closed_by | BIGINT? | FK users admin |
 | closed_at | DATETIME? | UTC |
 
-UQ(schedule_id,session_date), IDX(session_date,status). Status planned adalah usulan teknis agar tagihan per pertemuan dapat dibuat sebelum sesi dibuka. Admin membuat pertemuan aktual terlebih dahulu, lalu membuka/menutup manual; tidak ada scheduler. Tidak mengubah tanggal atau jadwal sesi yang sudah memiliki invoice/snapshot. Tidak membuka kembali sesi closed pada MVP; koreksi melalui audit. Token dibuat saat open, ditampilkan hanya kepada admin, tidak ada plaintext di database/log/broadcast. Prosedur rotasi/akses ulang menunggu OD-06.
+UQ(schedule_id,session_date), IDX(session_date,status). Status planned adalah usulan teknis agar tagihan per pertemuan dapat dibuat sebelum sesi dibuka. Admin membuat pertemuan aktual terlebih dahulu, lalu membuka/menutup manual; tidak ada scheduler. Tidak mengubah tanggal atau jadwal sesi yang sudah memiliki invoice/snapshot. Tidak membuka kembali sesi closed pada MVP; koreksi melalui audit. Token dibuat saat open atau rotasi, ditampilkan hanya kepada admin dengan `Cache-Control: no-store`, tidak ada plaintext di database/log/broadcast. Rotasi hanya saat sesi aktif, langsung membatalkan token lama, dan dicatat pada `attendance_session_logs`.
 
-### 3.12 invoices
+### 3.12 attendance_session_logs
+
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| attendance_session_id | BIGINT | FK attendance_sessions |
+| actor_id | BIGINT | FK users admin |
+| action | VARCHAR(32) | token_rotated |
+| occurred_at | DATETIME | UTC |
+
+IDX(attendance_session_id,occurred_at). Append-only. Tidak menyimpan token plaintext, hash token, password, atau data siswa. Rotasi hanya dapat dilakukan admin saat sesi open, langsung membatalkan token sebelumnya, dan tidak mengubah attendance yang sudah tercatat.
+
+### 3.13 invoices
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
@@ -202,7 +229,7 @@ UQ(schedule_id,session_date), IDX(session_date,status). Status planned adalah us
 
 UQ(enrollment_id,coverage_key), IDX(enrollment_id,billing_type), IDX(issued_at). Status lunas diturunkan dari keberadaan payments valid; jangan simpan status kedua yang dapat tidak sinkron. coverage_key dibentuk server: `meeting:{session_id}`, `monthly:YYYY-MM`, `package:{start_date}`. Kolom cakupan jenis lain harus NULL. Periksa sesi meeting berasal dari program enrollment. Tolak rentang paket tumpang tindih pada enrollment yang sama dengan lock enrollment. Untuk paket, usulan awal tanggal mulai dipilih admin, akhir = mulai + validity_days - 1; kuota dan tanggal snapshot tidak berubah saat harga program berubah. Periode dan cakupan tidak boleh diedit setelah pembayaran. Kebijakan koreksi invoice belum ditetapkan (OD-10); jangan menyediakan delete bebas.
 
-### 3.13 payments
+### 3.14 payments
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
@@ -221,7 +248,7 @@ UQ(enrollment_id,coverage_key), IDX(enrollment_id,billing_type), IDX(issued_at).
 
 UQ(active_invoice_id), IDX(invoice_id,status), IDX(paid_at,status), IDX(method,paid_at). MySQL memperbolehkan beberapa NULL pada unique index, sehingga pembayaran batal tersimpan dan satu pengganti valid dapat dibuat. Tidak ada pembayaran sebagian/cicilan. Payment void bukan penghapusan dan bukan pengembalian uang otomatis. Bukti transfer belum disepakati; jangan menambahkan upload tanpa review OD-10.
 
-### 3.14 attendances
+### 3.15 attendances
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
@@ -238,7 +265,7 @@ UQ(active_invoice_id), IDX(invoice_id,status), IDX(paid_at,status), IDX(method,p
 
 UQ(attendance_session_id,student_id), IDX(student_id,status), IDX(attendance_session_id,status), IDX(invoice_id,status). Pending adalah representasi teknis snapshot, bukan status kehadiran final. Saat open, buat pending untuk anggota aktif yang berhak secara akademik; pelunasan diperiksa saat submit. Penutupan mengubah pending menjadi absent untuk peserta snapshot; jangan timpa izin/sakit/hadir. Pengecualian admin untuk siswa di luar snapshot membutuhkan kebijakan OD-08; default jangan menambah diam-diam. Invoice/payment wajib untuk self present/late dan harus cocok dengan enrollment/sesi; admin override dapat NULL dengan audit. Pembatalan pembayaran tidak mengubah sejarah hadir. Pending tidak dihitung sebagai Alpa sebelum close.
 
-### 3.15 attendance_logs
+### 3.16 attendance_logs
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
@@ -252,7 +279,7 @@ UQ(attendance_session_id,student_id), IDX(student_id,status), IDX(attendance_ses
 
 IDX(attendance_id,occurred_at). Append-only, tanpa updated_at; tidak menyimpan token atau biodata berlebih.
 
-### 3.16 payment_logs
+### 3.17 payment_logs
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
@@ -266,7 +293,7 @@ IDX(attendance_id,occurred_at). Append-only, tanpa updated_at; tidak menyimpan t
 
 IDX(payment_id,occurred_at). Append-only, tanpa updated_at. Koreksi nominal dilakukan melalui void dan pencatatan pengganti, bukan edit transaksi valid.
 
-### 3.17 institution_settings
+### 3.18 institution_settings
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
@@ -298,6 +325,8 @@ erDiagram
     SCHEDULES ||--o{ ATTENDANCE_SESSIONS : occurs
     USERS o|--o{ ATTENDANCE_SESSIONS : opens
     USERS o|--o{ ATTENDANCE_SESSIONS : closes
+    ATTENDANCE_SESSIONS ||--o{ ATTENDANCE_SESSION_LOGS : audited
+    USERS ||--o{ ATTENDANCE_SESSION_LOGS : rotates
     ENROLLMENTS ||--o{ INVOICES : billed
     ATTENDANCE_SESSIONS o|--o{ INVOICES : covers_meeting
     USERS ||--o{ INVOICES : issues
@@ -317,6 +346,12 @@ erDiagram
     INSTITUTION_SETTINGS {
         bigint id PK
         string name
+    }
+    ATTENDANCE_SESSION_LOGS {
+        bigint attendance_session_id FK
+        bigint actor_id FK
+        string action
+        datetime occurred_at
     }
 ```
 
@@ -360,7 +395,7 @@ Nomor induk/invoice/kuitansi dibuat server dengan identifier unik (misalnya ULID
 4. class_students, schedules.
 5. attendance_sessions.
 6. invoices, payments (termasuk generated column dan unique index).
-7. attendances, attendance_logs, payment_logs.
+7. attendance_session_logs, attendances, attendance_logs, payment_logs.
 8. Tabel pendukung Laravel sesuai konfigurasi.
 
 Seeder hanya data dummy untuk development/testing. Admin awal dibuat melalui perintah/setup aman; tidak commit password asli. Jangan jalankan migrate:fresh pada database berisi data nyata. Backup dan uji restore sebelum perubahan produksi.
@@ -383,4 +418,4 @@ Seeder hanya data dummy untuk development/testing. Admin awal dibuat melalui per
 
 Keputusan terbaru: paket wajib memiliki jumlah pertemuan dan masa berlaku; siswa dinonaktifkan tanpa penghapusan rutin. Perbarui PRD OD-09 agar mencatat keputusan tersebut, tetapi sisakan subdetail yang belum diputuskan. Rancangan ini mengusulkan status planned, snapshot pending, satu enrollment berkelanjutan, periode paket inklusif, konsumsi berdasarkan hadir/terlambat, dan larangan paket tumpang tindih. Ini keputusan desain yang perlu review, bukan persetujuan produk yang sudah diberikan.
 
-Masih terbuka: OD-02/04 field profil dan wali; OD-03 batas terlambat; OD-05 akses status pendaftar; OD-06 distribusi token dan recovery; OD-07 kapasitas; OD-08 perubahan roster/pengecualian jadwal dan siapa yang dihitung Alpa ketika belum bayar (snapshot akademik adalah usulan); OD-09 renewal dini, jatuh tempo, konsumsi kuota dan awal paket; OD-10 koreksi invoice, bukti transfer, kuitansi. Finalisasi sebelum migration/fitur terdampak. API_SPEC harus mengacu skema ini setelah review. Konflik dengan PRD/ARCHITECTURE harus diselesaikan sebelum coding; jangan diam-diam mengubah scope.
+DEC-001 menyelesaikan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara, reset admin-assisted, dan token absensi. OD-03 batas terlambat; OD-07 kapasitas; OD-08 perubahan roster/pengecualian jadwal dan siapa yang dihitung Alpa ketika belum bayar; OD-09 renewal dini, jatuh tempo, konsumsi kuota dan awal paket; OD-10 koreksi invoice, bukti transfer, kuitansi tetap terbuka. Finalisasi sebelum migration/fitur terdampak. API_SPEC harus mengacu skema ini setelah review. Konflik dengan PRD/ARCHITECTURE harus diselesaikan sebelum coding; jangan diam-diam mengubah scope.

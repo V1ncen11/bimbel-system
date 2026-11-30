@@ -1,6 +1,6 @@
 # AGENTS.md — Pedoman Coding Agent
 
-Versi: 1.0 | Bahasa dokumentasi dan komunikasi: Indonesia
+Versi: 1.2 | Bahasa dokumentasi dan komunikasi: Indonesia
 
 ## 1. Tujuan dan cakupan
 
@@ -48,7 +48,8 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 - Gunakan Form Request untuk validasi, Eloquent dan migration untuk persistence, API Resource bila sesuai, serta controller yang tidak menumpuk business logic. Gunakan service/action untuk alur kompleks bila diperlukan.
 - Terapkan autentikasi Sanctum, CSRF dan authorization melalui middleware/policy. Validasi role, status aktif, ownership dan akses objek di server; middleware frontend bukan pengamanan.
 - Gunakan transaksi, foreign key, unique constraint, index dan locking sesuai DATABASE untuk operasi kritis. Jangan hanya mengandalkan pengecekan frontend atau SELECT sebelum INSERT.
-- Simpan password dengan hashing framework; jangan mengirim password, token rahasia, stack trace atau data pribadi yang tidak perlu.
+- Simpan password dengan hashing framework; jangan mengirim password, token rahasia, stack trace atau data pribadi yang tidak perlu. Pengecualian eksplisit MVP: password sementara admin-registration boleh ditampilkan satu kali kepada admin terotorisasi dengan `Cache-Control: no-store`, tidak disimpan/logged/broadcast, dan tidak dapat diambil ulang.
+- Reset password hanya admin aktif terotorisasi, dengan verifikasi identitas, alasan dan audit; cabut session lama. Tidak ada forgot-password publik.
 - Gunakan rate limiting sesuai risiko, khususnya login, pendaftaran dan percobaan token absensi.
 - Siswa yang berhenti dinonaktifkan, bukan dihapus rutin. Pertahankan histori absensi, keuangan dan audit.
 
@@ -56,7 +57,10 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 
 ### Pendaftaran dan akademik
 
-- Pendaftaran mandiri menunggu approval admin; pendaftaran langsung oleh admin mengikuti aturan aktivasi yang disepakati.
+- Pendaftaran mandiri menunggu approval admin; pendaftaran langsung oleh admin membuat password sementara acak berlaku 24 jam dan wajib diganti pada login pertama.
+- Field pendidikan menggunakan `education_status`: `schooling`, `not_yet_schooling`, atau `graduated`. `school_name` dan `education_level` wajib untuk schooling/graduated dan harus NULL untuk not_yet_schooling. Nama sekolah manual; tidak ada integrasi Dapodik/API/master sekolah.
+- Nomor WhatsApp, tanggal lahir, status pendidikan, dan persetujuan privasi wajib pada pendaftaran; jenis kelamin dan alamat opsional. Data wali wajib untuk siswa di bawah umur. Persetujuan diverifikasi manual oleh admin melalui konfirmasi langsung, lalu dicatat dengan hasil, waktu, admin, versi kebijakan, dan catatan konfirmasi. Approval dilarang sebelum persetujuan wali terkonfirmasi.
+- Pendaftar rejected dapat mengajukan ulang memakai akun yang sama tanpa akun duplikat. Pendaftaran pending/rejected yang mencapai 90 hari ditandai untuk peninjauan manual; admin dapat menganonimkan sesuai kebijakan retensi, tanpa scheduler/penghapusan otomatis dan tanpa menghapus histori absensi atau pembayaran.
 - Siswa dapat mengikuti beberapa kelas dan program. Keanggotaan kelas wajib konsisten dengan enrollment program. Cegah duplikasi keanggotaan.
 - Program, mata pelajaran, harga dan publikasi dikelola admin melalui database. Hanya program yang memenuhi status publikasi yang tampil pada website publik.
 
@@ -80,7 +84,8 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 
 - Gunakan TypeScript, komponen Vue reusable, composable untuk logic yang berulang, layout terpisah untuk publik, siswa dan admin. Hindari `any` tanpa alasan. Pinia hanya bila diperlukan.
 - SSR untuk halaman publik dan rendering client-side dashboard sesuai arsitektur. Jangan menjalankan browser-only API pada SSR; lindungi akses halaman dan tangani expiry session.
-- Gunakan client API terpusat sesuai kontrak, cookie credentials dan CSRF. Jangan menyimpan secret atau token autentikasi sensitif di localStorage.
+- Gunakan client API terpusat sesuai kontrak, cookie credentials dan CSRF. Jangan menyimpan secret, password sementara, token absensi, atau token autentikasi sensitif di localStorage/sessionStorage.
+- Profil siswa memakai whitelist: siswa hanya dapat mengubah nomor WhatsApp, alamat, dan asal sekolah sesuai status pendidikan; password melalui endpoint khusus. Field identitas, pendidikan, wali, status akun, program, kelas, dan nomor induk read-only bagi siswa.
 - Ikuti DESIGN_SYSTEM: primary `#712CF9`, purple topbar, white sidebar admin, surface putih, light mode, Plus Jakarta Sans sebagai usulan font, Tailwind dan layout responsif.
 - Dilarang menggunakan emoji pada seluruh UI. Dilarang ikon dekoratif pada section, judul/subjudul, card program, harga, statistik dan keunggulan. Jangan menempel ikon pada setiap elemen.
 - Ikon fungsional hanya jika membantu navigasi/kontrol, misalnya sidebar, pencarian, tutup modal, show/hide password dan spinner. Utamakan tipografi, whitespace, warna dan garis pembatas. Hindari gradient, shadow dan dekorasi berlebihan.
@@ -99,7 +104,7 @@ Jika `TASKS.md` belum dibuat, kerjakan hanya pekerjaan planning yang diminta. Ja
 
 - REST API dan MySQL adalah sumber kebenaran; Reverb/Echo menyampaikan event perubahan, bukan menyimpan transaksi.
 - Gunakan database queue dan broadcast setelah transaksi berhasil commit. Kegagalan broadcast tidak membatalkan mutasi yang sudah tersimpan.
-- Gunakan private channel sesuai API_SPEC, verifikasi role/ownership, tangani revokasi hak dan logout. Jangan siarkan token absensi, data pribadi, nominal atau kredensial; gunakan payload minimal dan refetch API terotorisasi.
+- Gunakan private channel sesuai API_SPEC, verifikasi role/ownership, tangani revokasi hak dan logout. Channel `account.{userId}` boleh menyampaikan sinyal perubahan status akun kepada pemilik akun pending/rejected/active. Jangan siarkan token absensi, data pribadi, nominal atau kredensial; gunakan payload minimal dan refetch API terotorisasi.
 - Echo dijalankan di client, bukan SSR. Bersihkan listener/subscription saat tidak digunakan; tangani event ganda, tidak berurutan, reconnect dan respons usang.
 - Tampilkan status koneksi; ketika terputus, fitur REST tetap berjalan. Reconnect mengambil state terbaru dan sediakan refresh manual.
 - Jangan menambah Redis atau Socket.IO tanpa kebutuhan dan persetujuan arsitektur.

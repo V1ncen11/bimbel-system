@@ -3,7 +3,7 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.2 |
+| Versi | 1.4 |
 | Status | Acuan MVP — menunggu peninjauan keputusan terbuka |
 | Platform | Aplikasi web responsif |
 | Model sistem | Single-tenant |
@@ -73,21 +73,26 @@ Guest adalah pengunjung yang belum terautentikasi, bukan role akun yang disimpan
 
 Pendaftaran mandiri: Guest mengisi formulir → Pending (menunggu verifikasi) → Admin menyetujui atau menolak → Akun yang disetujui diaktifkan dan siswa ditempatkan ke satu atau beberapa kelas → Siswa login dan mengakses sesi yang sesuai dengan haknya.
 
-Pendaftaran manual: Admin memasukkan data siswa → Pendaftaran langsung disetujui → Akun diaktifkan dan kelas ditentukan → Siswa menerima kredensial sementara secara aman → Siswa mengganti password sementara saat login pertama.
+Pendaftaran manual: Admin memasukkan data siswa → Pendaftaran langsung disetujui → Akun diaktifkan dan kelas ditentukan → Sistem membuat password sementara → Admin menyerahkannya kepada siswa secara aman → Siswa mengganti password sementara saat login pertama.
 
-Usulan field pendaftaran (ditinjau sebelum implementasi): nama lengkap, jenis kelamin, tanggal lahir, asal sekolah, tingkat pendidikan/kelas, alamat, nomor WhatsApp siswa, nama dan nomor WhatsApp orang tua/wali, program yang diminati, email dan password (pendaftaran mandiri). Hanya kumpulkan data yang diperlukan untuk operasional; kontak wali tidak harus memiliki akun tersendiri. Ketentuan field wajib/opsional dan retensi data harus difinalisasi sebelum implementasi.
+Field pendaftaran resmi MVP: nama lengkap, email, password dan konfirmasi password untuk pendaftaran mandiri, nomor WhatsApp, program yang diminati, tanggal lahir, status pendidikan, asal sekolah dan tingkat pendidikan sesuai conditional validation, serta persetujuan kebijakan privasi. Jenis kelamin dan alamat bersifat opsional. Status pendidikan adalah `schooling`, `not_yet_schooling`, atau `graduated`. Asal sekolah dan tingkat pendidikan wajib untuk `schooling` dan `graduated`, sedangkan keduanya disimpan `null` untuk `not_yet_schooling`; untuk `graduated`, labelnya adalah Asal Sekolah Terakhir dan Pendidikan Terakhir. Nama sekolah diisi manual dan tingkat pendidikan menggunakan pilihan jenjang yang dikendalikan aplikasi. Tidak ada integrasi Dapodik, API sekolah, layanan pihak ketiga, atau master data sekolah pada MVP. Aturan ini berlaku untuk pendaftaran mandiri dan admin.
+
+Nama dan nomor WhatsApp orang tua/wali wajib untuk siswa di bawah umur. Admin wajib memperoleh konfirmasi langsung dari orang tua/wali dan mencatat hasil persetujuan, waktu, admin yang memverifikasi, versi kebijakan, serta catatan konfirmasi. Pendaftaran siswa di bawah umur tidak dapat disetujui sebelum persetujuan wali terkonfirmasi. Tidak menggunakan OTP, tanda tangan digital, upload KTP, atau integrasi pihak ketiga. Wali tidak memiliki akun. Pendaftar yang ditolak dapat mengajukan ulang menggunakan akun yang sama tanpa membuat akun duplikat. Pendaftaran pending dan rejected yang mencapai 90 hari ditandai untuk peninjauan manual; admin dapat melakukan anonimisasi sesuai kebijakan retensi lembaga tanpa scheduler atau penghapusan otomatis. Histori absensi, pembayaran, dan audit yang masih diperlukan dipertahankan.
 
 Aturan:
 
 - Pendaftaran mandiri memerlukan persetujuan admin; pendaftaran manual tidak memerlukan persetujuan tambahan.
 - Status pendaftaran: Pending (Menunggu), Approved (Disetujui), Rejected (Ditolak).
-- Akun berstatus Pending dan Rejected tidak dapat mengakses fitur siswa yang dilindungi.
+- Akun berstatus Pending dan Rejected dapat login dengan akses terbatas hanya untuk status pendaftaran, informasi akun minimum, pengajuan ulang bagi Rejected, dan logout; keduanya tidak dapat mengakses portal siswa aktif.
 - Email harus unik antar akun dan pengajuan pendaftaran Pending yang duplikat harus dicegah.
 - Nomor induk siswa yang unik dibuat otomatis oleh sistem.
-- Password, termasuk password sementara, wajib di-hash; jangan pernah mengekspos atau mencatat kredensial dalam bentuk teks biasa.
+- Password, termasuk password sementara, wajib di-hash dan tidak boleh disimpan di `profile_data`, log, audit payload, event, broadcast, localStorage, atau sessionStorage. Password sementara admin-registration dibuat acak oleh sistem, berlaku 24 jam, ditampilkan satu kali kepada admin terotorisasi dengan `Cache-Control: no-store`, lalu diserahkan kepada siswa secara aman. Penampilan satu kali tersebut adalah pengecualian keamanan yang disetujui untuk operasional MVP.
+- Jika password sementara hilang atau kedaluwarsa, hanya admin aktif terotorisasi yang dapat menerbitkan password sementara baru setelah verifikasi identitas dan pencatatan alasan; tidak ada endpoint forgot password publik.
 - Admin menonaktifkan siswa tanpa menghapus data, riwayat kehadiran atau pembayaran; dapat mengaktifkan kembali sesuai kebutuhan.
 - Hanya siswa aktif dengan keanggotaan kelas yang sesuai yang dapat melakukan absensi.
 - Persetujuan dan pembuatan akun harus bersifat atomik dan aman terhadap persetujuan ganda.
+
+Setelah aktif, siswa hanya dapat memperbarui nomor WhatsApp, alamat, dan asal sekolah apabila sesuai dengan status pendidikan. Password diubah melalui endpoint khusus. Nama, email, tanggal lahir, jenis kelamin, status pendidikan, tingkat pendidikan, data wali, status akun, program, kelas, dan nomor induk hanya dapat diubah oleh admin terotorisasi atau sistem sesuai haknya. Siswa dengan status `not_yet_schooling` tidak dapat mengisi asal sekolah; perubahan status pendidikan dilakukan admin dengan conditional validation. Perubahan profil tidak mengubah histori absensi, pembayaran, atau keanggotaan kelas secara otomatis.
 
 ### 4.2 Program, Kelas dan Jadwal
 
@@ -119,7 +124,7 @@ Aturan:
 - Login wajib untuk absensi mandiri siswa; identitas berasal dari akun yang terautentikasi.
 - Satu siswa hanya dapat memiliki satu catatan absensi per sesi; terapkan constraint keunikan di database.
 - Sesi tertutup wajib menolak absensi mandiri lanjutan meskipun UI masih menampilkan sesi terbuka.
-- Token wajib divalidasi di server; batasi frekuensi percobaan menebak token dan jangan mengekspos token kepada siswa melalui respons API atau broadcast.
+- Token wajib divalidasi di server; batasi maksimal lima percobaan token salah per menit untuk setiap kombinasi siswa dan sesi. Jangan mengekspos token kepada siswa melalui respons API atau broadcast. Admin dapat merotasi token selama sesi aktif; token lama langsung tidak berlaku dan rotasi diaudit.
 - Admin membagikan token kepada peserta yang berhak melalui cara terpisah. Absensi berbasis token tidak membuktikan kehadiran fisik.
 - Pembukaan, penutupan dan pencatatan absensi harus menangani permintaan bersamaan secara konsisten.
 - Koreksi admin mencatat admin yang bertanggung jawab, alasan, waktu serta status lama dan baru.
@@ -153,7 +158,7 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 - Baris dan statistik absensi admin diperbarui tanpa refresh manual.
 - Siswa yang berhak melihat sesi baru dan sesi yang ditutup tanpa refresh manual.
 - Admin yang terhubung menerima notifikasi dalam aplikasi untuk pendaftaran baru.
-- Status pendaftaran diperbarui pada halaman status pendaftaran yang terhubung dan terotorisasi; data pendaftar lain tidak dapat diakses. Mekanisme akses aman sebelum persetujuan masih merupakan keputusan desain terbuka.
+- Status pendaftaran diperbarui pada halaman status pendaftaran yang terhubung dan terotorisasi. Akun Pending hanya dapat melihat status dan informasi minimum; akun Rejected juga dapat mengajukan ulang. Data pendaftar lain tidak dapat diakses. Session terbatas menggunakan Sanctum cookie, bukan token status anonim.
 - Gunakan private channel yang terotorisasi untuk event yang dilindungi. Kirim payload minimal; jangan pernah menyiarkan kredensial, token absensi atau data pribadi yang tidak diperlukan.
 - Jika WebSocket gagal, operasi REST tetap berfungsi. Sediakan mekanisme refresh dan ambil ulang data terbaru saat koneksi kembali.
 - Tangani event duplikat atau yang datang tidak berurutan dengan aman; jangan menggandakan jumlah kehadiran.
@@ -298,19 +303,19 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 
 | ID | Kebutuhan terkait | Kondisi lulus |
 |---|---|---|
-| AC-01 | FR-G01–05, FR-A02 | Pengunjung dapat melihat halaman publik dan mendaftar; admin dapat menyetujui/menolak; pengguna Pending/Rejected tidak dapat mengakses portal yang dilindungi |
-| AC-02 | FR-A03–04, FR-S08 | Admin dapat mendaftarkan siswa langsung; password sementara wajib diganti; email duplikat ditolak |
+| AC-01 | FR-G01–05, FR-A02 | Pengunjung dapat melihat halaman publik dan mendaftar; admin dapat menyetujui/menolak; pengguna Pending/Rejected dapat login hanya ke akses terbatas dan tidak dapat mengakses portal siswa aktif |
+| AC-02 | FR-A03–04, FR-S08 | Admin dapat mendaftarkan siswa langsung; password sementara acak berlaku 24 jam, tampil sekali dan wajib diganti; email duplikat ditolak |
 | AC-03 | FR-G05, FR-S09, FR-A15 | Akun valid dapat login/logout; endpoint yang dilindungi menolak permintaan tanpa autentikasi |
 | AC-04 | FR-A05–08, FR-S02–03 | Admin mengelola program, kelas, keanggotaan dan jadwal; siswa dapat mengikuti beberapa kelas dan hanya melihat jadwal sendiri |
 | AC-05 | FR-A09, FR-S04–05 | Admin membuka sesi manual; siswa aktif yang berhak dan lunas dengan token benar berhasil absen satu kali |
-| AC-06 | FR-S05, NFR-04 | Token salah, siswa tidak aktif, bukan anggota, sesi tertutup dan pengajuan duplikat ditolak; permintaan bersamaan tidak menghasilkan catatan duplikat |
+| AC-06 | FR-S05, NFR-04 | Token salah, lebih dari lima percobaan salah per menit, siswa tidak aktif, bukan anggota, sesi tertutup dan pengajuan duplikat ditolak; permintaan bersamaan tidak menghasilkan catatan duplikat |
 | AC-07 | FR-A09–11 | Penutupan sesi mencatat Alpa hanya bagi siswa yang berhak tanpa catatan status; Hadir, Terlambat, Izin dan Sakit yang sudah ada tetap utuh |
 | AC-08 | FR-A11, FR-S06 | Koreksi tercatat dalam audit dan riwayat siswa mencerminkan perubahan terotorisasi; riwayat bertahan setelah penghapusan keanggotaan |
 | AC-09 | FR-A12, FR-A16–17 | Filter laporan menghasilkan detail dan ringkasan yang benar; kedua format ekspor sesuai dengan seluruh data hasil filter |
 | AC-10 | NFR-02–05 | Siswa tidak dapat mengakses data siswa lain maupun API/channel admin, termasuk melalui permintaan langsung |
 | AC-11 | FR-RT01–02 | Dua browser terhubung menunjukkan pembaruan baris dan statistik absensi tanpa refresh setelah pengajuan berhasil |
 | AC-12 | FR-RT03–04 | Pembukaan dan penutupan sesi memperbarui UI siswa yang berhak; server menolak absensi setelah sesi ditutup terlepas dari kondisi UI |
-| AC-13 | FR-RT05–06 | Pendaftaran baru memberi notifikasi admin terhubung; pembaruan status hanya sampai kepada pendaftar/halaman status yang terotorisasi |
+| AC-13 | FR-RT05–06 | Pendaftaran baru memberi notifikasi admin terhubung; pembaruan status hanya sampai kepada akun pendaftar yang terotorisasi; reconnect mengambil status melalui REST |
 | AC-14 | FR-RT01–08, NFR-09 | Saat WebSocket tidak tersedia, absensi tetap berhasil melalui API; koneksi ulang memulihkan kondisi terkini tanpa jumlah duplikat |
 | AC-15 | NFR-01, NFR-07, NFR-12 | Alur pendaftaran, login, absensi dan administrasi dapat digunakan di mobile dan desktop dengan formulir yang aksesibel |
 | AC-16 | FR-S01, FR-S07–08, FR-A01, FR-A13–14 | Dashboard menampilkan data terotorisasi; perubahan profil dan lembaga tersimpan; perubahan password memerlukan validasi yang sesuai |
@@ -327,11 +332,13 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | ID | Keputusan | Status |
 |---|---|---|
 | OD-01 | Nama brand final, logo dan identitas visual | Belum ditetapkan; DESIGN_SYSTEM.md |
-| OD-02 | Field pendaftaran yang tepat, aturan wajib/opsional, persetujuan wali dan retensi data | Belum ditetapkan |
+| OD-02 | Field pendaftaran, aturan wajib/opsional, pendidikan, persetujuan wali dan retensi data | Selesai; field, verifikasi wali manual oleh admin, dan retensi manual 90 hari telah disetujui |
 | OD-03 | Batas keterlambatan dan apakah dapat dikonfigurasi per sesi | Belum ditetapkan |
-| OD-04 | Field profil siswa yang dapat diubah tanpa persetujuan admin | Belum ditetapkan |
-| OD-05 | Akses status pendaftaran yang aman sebelum aktivasi akun (diperlukan untuk FR-RT06) | Belum ditetapkan |
-| OD-06 | Cara penyampaian token, kredensial sementara dan prosedur pemulihan password | Belum ditetapkan |
+| OD-04 | Field profil siswa yang dapat diubah tanpa persetujuan admin | Selesai; siswa hanya dapat mengubah nomor WhatsApp, alamat dan asal sekolah sesuai status pendidikan; password melalui endpoint khusus |
+| OD-05 | Akses status pendaftaran yang aman sebelum aktivasi akun (diperlukan untuk FR-RT06) | Selesai; login Sanctum dengan akses terbatas berdasarkan status akun |
+| OD-06 | Cara penyampaian token, kredensial sementara dan prosedur pemulihan password | Selesai; rincian dipisah menjadi OD-06A/06B/06C di spesifikasi teknis |
+| OD-02a | Mekanisme pembuktian persetujuan wali | Resolved; verifikasi manual admin melalui konfirmasi langsung, dicatat dengan metadata hasil, waktu, admin, versi kebijakan, dan catatan |
+| OD-02b | Pelaksanaan penghapusan atau anonimisasi setelah review retensi 90 hari | Resolved; tandai untuk review manual pada hari ke-90 dan anonimisasi manual oleh admin sesuai kebijakan, tanpa scheduler/penghapusan otomatis |
 | OD-07 | Target performa/beban terukur dan perkiraan jumlah peserta | Belum ditetapkan |
 | OD-08 | Snapshot daftar peserta sesi dan penanganan pengecualian jadwal | Usulan; finalisasi dalam desain teknis |
 | OD-09 | Cakupan pertemuan, batas masa/jatah paket, aturan periode bulanan dan jatuh tempo | Belum ditetapkan |

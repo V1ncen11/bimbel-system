@@ -2,9 +2,9 @@
 
 | Metadata | Nilai |
 |---|---|
-| Versi | 1.0 |
+| Versi | 1.1 |
 | Status | Rancangan kontrak untuk review |
-| Acuan | PRD v1.2, ARCHITECTURE v1.1, DATABASE v1.0 |
+| Acuan | PRD v1.4, ARCHITECTURE v1.3, DATABASE v1.2 |
 | Bahasa | Indonesia; identifier bahasa Inggris |
 
 ## 1. Konvensi umum
@@ -31,12 +31,12 @@ Browser meminta GET `/sanctum/csrf-cookie` (di luar prefix), lalu POST `/api/v1/
 
 | Method | Path | Akses | Request / hasil |
 |---|---|---|---|
-| POST | /login | Guest | email, password → 200 identitas akun; pending/rejected/inactive ditolak |
+| POST | /login | Guest | email, password → 200 identitas akun; pending/rejected mendapat session terbatas, inactive ditolak |
 | GET | /me | Auth | id, name, email, role, status, must_change_password, student_id jika ada |
 | POST | /logout | Auth | 204; invalidasi session dan regenerasi CSRF |
 | PUT | /password | Auth | current_password, password, password_confirmation → 200; hapus flag wajib ganti |
 
-Akun aktif dengan must_change_password hanya boleh mengakses me/password/logout; endpoint lain ditolak. Identitas siswa diturunkan dari session, bukan body. Middleware role dan policy memeriksa ownership, status akun, dan hak objek pada setiap request termasuk ekspor dan broadcast auth. Akses resource siswa lain mengembalikan 404; role salah 403. Login generic 401 untuk kredensial salah; status akun hanya diungkap setelah kredensial valid. Rate limit login, registrasi, dan token; angka limit ditetapkan saat implementasi berdasarkan pengujian. OD-06 recovery dan distribusi password sementara belum final; jangan membuat endpoint reset publik sebelum review.
+Akun aktif dengan must_change_password hanya boleh mengakses me/password/logout. Akun pending hanya boleh mengakses me/status/logout; akun rejected boleh mengakses me/status/resubmit/logout. Endpoint siswa aktif, admin, enrollment, billing, attendance, dan export ditolak. Akun inactive ditolak. Identitas siswa diturunkan dari session, bukan body. Middleware role dan policy memeriksa ownership, status akun, dan hak objek pada setiap request termasuk ekspor dan broadcast auth. Akses resource siswa lain mengembalikan 404; role salah 403. Login generic 401 untuk kredensial salah; status akun hanya diungkap setelah kredensial valid. Rate limit login, registrasi, resubmit, reset admin, dan token. Password sementara admin-registration berlaku 24 jam, hanya ditampilkan sekali kepada admin terotorisasi dengan `Cache-Control: no-store`, dan tidak dikirim melalui event/log. Tidak ada endpoint forgot password publik.
 
 ## 3. Website publik dan pendaftaran (FR-G01–04)
 
@@ -46,8 +46,10 @@ Akun aktif dengan must_change_password hanya boleh mengakses me/password/logout;
 | GET | /public/programs | Program aktif + published; search, billing_type; daftar ringkas |
 | GET | /public/programs/{slug} | Detail program dan mata pelajaran aktif |
 | POST | /registrations | name, email, password, password_confirmation, requested_program_id, profile_data → 201 status pending |
+| GET | /registrations/status | Auth pending/rejected; status pendaftaran sendiri dan informasi minimum |
+| POST | /registrations/resubmit | Auth rejected; requested_program_id, profile_data, privacy consent → 200 status pending |
 
-Program publik memuat id, name, slug, description, image_url, price, billing_type, total_meetings, validity_days, subjects. Program tidak aktif/tidak published tidak bisa diakses publik melalui slug. Registrasi membuat akun pending dan registration atomik. profile_data whitelist kandidat: gender, birth_date, school_name, education_level, address, phone, guardian_name, guardian_phone. Field wajib/opsional dan persetujuan wali mengikuti OD-02; kontrak final registrasi menunggu keputusan tersebut. Jangan simpan password pada profile_data. Balikan registrasi tidak berisi biodata lengkap atau kredensial. OD-05 akses status sebelum aktif belum final; jangan membuka GET berdasarkan ID/email saja. FR-RT06 bergantung solusi otorisasi yang disetujui.
+Program publik memuat id, name, slug, description, image_url, price, billing_type, total_meetings, validity_days, subjects. Program tidak aktif/tidak published tidak bisa diakses publik melalui slug. Registrasi membuat akun pending dan registration atomik. Field wajib: name, email, password, password_confirmation, phone, requested_program_id, birth_date, education_status, privacy consent, serta school_name dan education_level bila education_status adalah schooling atau graduated. Field opsional: gender dan address. `profile_data` memakai whitelist yang sama, tanpa password. Untuk not_yet_schooling, school_name dan education_level wajib NULL. Data wali wajib untuk siswa di bawah umur; guardian consent harus dicatat beserta metadata yang tersedia. Nama sekolah manual, tanpa integrasi Dapodik/API/master sekolah. Balikan registrasi tidak berisi biodata lengkap atau kredensial. Status hanya dapat dibaca melalui session akun sendiri, bukan ID/email anonim. Rejected dapat resubmit memakai akun/registration yang sama tanpa duplikat. FR-RT06 menggunakan private account channel.
 
 ## 4. Portal siswa (FR-S01–11)
 
@@ -62,7 +64,7 @@ Seluruh endpoint berikut memerlukan akun siswa aktif, kecuali ketentuan password
 | POST | /student/attendance-sessions/{id}/check-in | token string enam digit → 200 attendance |
 | GET | /student/attendances | Riwayat pribadi; from,to,class_id,program_id,status |
 | GET | /student/profile | Biodata sendiri melalui resource whitelist |
-| PATCH | /student/profile | Hanya field yang disetujui OD-04; belum final |
+| PATCH | /student/profile | Hanya `phone`, `address`, dan `school_name` bila education_status mengizinkan; identitas dari session |
 | GET | /student/invoices | program_id,billing_type,status,from,to; status unpaid/paid |
 | GET | /student/invoices/{id} | Detail tagihan milik siswa |
 | GET | /student/payments | Riwayat pembayaran sendiri; from,to,status |
@@ -94,13 +96,14 @@ Seluruh `/admin/*` memerlukan admin aktif tanpa kewajiban ganti password. Tidak 
 | POST | /admin/registrations/{id}/approve | placements: array {program_id,class_ids} → 200 akun/siswa aktif |
 | POST | /admin/registrations/{id}/reject | review_note wajib → 200 rejected |
 | GET | /admin/students | search,status,program_id,class_id |
-| POST | /admin/students | name,email,profile_data,placements → 201 pendaftaran admin approved |
+| POST | /admin/students | name,email,profile_data,placements → 201 pendaftaran admin approved dan `temporary_password` sekali tampil |
 | GET | /admin/students/{id} | Detail siswa, program/kelas ringkas |
 | PATCH | /admin/students/{id} | Biodata whitelist; jangan menerima role, password hash atau status bebas |
 | POST | /admin/students/{id}/deactivate | → 200 inactive, cabut session |
 | POST | /admin/students/{id}/activate | → 200 active |
+| POST | /admin/students/{id}/reset-password | reason, identity_verification_note → 200; password sementara sekali tampil |
 
-placements minimal satu program dan kelas yang cocok pada approval/manual registration; setiap kelas harus aktif dan berada dalam program enrollment. Approval atomik dan hanya dari pending. Kredensial sementara admin registration dan pemulihan password bergantung OD-06, tidak dikirim via event/log. Penonaktifan tidak menghapus histori; reaktivasi tidak otomatis memberi hak kelas yang sudah berakhir. Tidak ada DELETE siswa.
+placements minimal satu program dan kelas yang cocok pada approval/manual registration; setiap kelas harus aktif dan berada dalam program enrollment. Approval atomik dan hanya dari pending. Pendaftaran admin membuat password acak yang berlaku 24 jam, `must_change_password=true`, dan mengembalikan `temporary_password` hanya sekali dengan `Cache-Control: no-store`; password tidak boleh muncul pada endpoint detail, event, log, atau audit payload. Reset admin wajib menyertakan alasan dan catatan verifikasi identitas, mencabut seluruh session siswa, dan menerapkan aturan password sementara yang sama. Penonaktifan tidak menghapus histori; reaktivasi tidak otomatis memberi hak kelas yang sudah berakhir. Tidak ada DELETE siswa.
 
 ## 6. Admin — akademik (FR-A05–08,18–20)
 
@@ -131,6 +134,8 @@ Tidak ada delete bebas untuk master historis; gunakan is_active. Program package
 | POST | /admin/attendance-sessions | schedule_id,session_date → 201 planned |
 | GET | /admin/attendance-sessions/{id} | Detail sesi tanpa token_hash |
 | POST | /admin/attendance-sessions/{id}/open | → 200 sesi open dan token sekali tampil untuk admin |
+| POST | /admin/attendance-sessions/{id}/rotate-token | → 200 token baru sekali tampil untuk admin; hanya saat sesi open |
+| GET | /admin/attendance-sessions/{id}/logs | Audit rotasi token dan perubahan sesi |
 | POST | /admin/attendance-sessions/{id}/close | → 200 closed, pending menjadi absent |
 | GET | /admin/attendance-sessions/{id}/attendances | status,search; daftar roster dan catatan |
 | GET | /admin/attendance-sessions/{id}/summary | Agregat seluruh roster, bukan hanya halaman aktif |
@@ -141,7 +146,7 @@ Contoh open response (dummy, khusus admin):
 ```json
 {"data":{"id":12,"status":"open","token":"048261"},"message":"Sesi absensi dibuka."}
 ```
-planned adalah usulan teknis DATABASE agar invoice per pertemuan dapat dibuat sebelum open. Open membuat snapshot pending; close atomik; sesi closed tidak dibuka kembali pada MVP. Tidak mengubah tanggal/schedule sesi yang sudah mempunyai invoice/snapshot. Token plaintext tidak tersimpan/log/broadcast, respons open gunakan Cache-Control: no-store; mekanisme recovery/rotasi token belum final OD-06. Koreksi status final present,late,excused,sick,absent; pending bukan status koreksi bebas. Admin override dicatat dengan reason dan audit; penanganan siswa di luar snapshot, batas late, waktu koreksi, invoice/kuota pada koreksi masih perlu keputusan OD-03/08/09. Summary: total, pending, present, late, excused, sick, absent. Validasi ID attendance memang milik sesi.
+planned adalah usulan teknis DATABASE agar invoice per pertemuan dapat dibuat sebelum open. Open membuat snapshot pending; close atomik; sesi closed tidak dibuka kembali pada MVP. Tidak mengubah tanggal/schedule sesi yang sudah mempunyai invoice/snapshot. Token plaintext tidak tersimpan/log/broadcast, response open dan rotate menggunakan `Cache-Control: no-store`. Rotasi hanya saat sesi open, langsung membatalkan token lama, tidak mengubah attendance yang sudah tercatat, dan menulis `attendance_session_logs`. Koreksi status final present,late,excused,sick,absent; pending bukan status koreksi bebas. Admin override dicatat dengan reason dan audit; penanganan siswa di luar snapshot, batas late, waktu koreksi, invoice/kuota pada koreksi masih perlu keputusan OD-03/08/09. Summary: total, pending, present, late, excused, sick, absent. Validasi ID attendance memang milik sesi.
 
 ## 8. Admin — tagihan dan pembayaran (FR-A21–24)
 
@@ -192,8 +197,10 @@ Laporan attendance menggunakan session_date lokal; pending terpisah dari Alpa. F
 | 401 | UNAUTHENTICATED | Tidak ada session valid |
 | 401 | INVALID_CREDENTIALS | Kredensial login salah |
 | 403 | FORBIDDEN | Role tidak sesuai |
-| 403 | ACCOUNT_NOT_ACTIVE | Akun pending/rejected/inactive |
+| 403 | ACCOUNT_NOT_ACTIVE | Akun inactive |
+| 403 | ACCOUNT_STATUS_RESTRICTED | Akun pending/rejected hanya memiliki akses terbatas |
 | 403 | PASSWORD_CHANGE_REQUIRED | Wajib ganti password |
+| 403 | TEMPORARY_PASSWORD_EXPIRED | Password sementara sudah kedaluwarsa; minta admin menerbitkan ulang |
 | 403 | CLASS_ACCESS_DENIED | Tidak berhak atas kelas/roster yang dapat diketahui siswa |
 | 403 | PAYMENT_REQUIRED | Invoice cakupan tidak ada atau tidak lunas |
 | 403 | PACKAGE_EXPIRED | Paket di luar masa berlaku |
@@ -227,9 +234,10 @@ Reverb + Echo client-only. POST `/broadcasting/auth` di luar prefix; session/CSR
 | admin.registrations | Admin aktif |
 | admin.payments | Admin aktif |
 | student.{studentId} | Siswa aktif dengan ID sendiri |
+| account.{userId} | Pemilik akun dengan status pending, rejected, atau active |
 | admin.dashboard | Admin aktif; usulan channel invalidasi agregat |
 
-Channel pra-aktivasi belum final OD-05; jangan menggunakan channel publik untuk status pendaftaran. Gunakan alias event konsisten (nama berikut; jika broadcastAs digunakan Echo listen dengan awalan titik).
+Channel pra-aktivasi menggunakan private `account.{userId}`; jangan menggunakan channel publik untuk status pendaftaran. Gunakan alias event konsisten (nama berikut; jika broadcastAs digunakan Echo listen dengan awalan titik).
 
 | Event | Channel | Payload minimal / aksi |
 |---|---|---|
@@ -237,23 +245,25 @@ Channel pra-aktivasi belum final OD-05; jangan menggunakan channel publik untuk 
 | AttendanceSessionOpened | student roster aktif, admin.dashboard | session_id; refetch sesi aktif |
 | AttendanceSessionClosed | student roster aktif, admin.attendance.{sessionId}, admin.dashboard | session_id; refetch sesi dan disable form |
 | RegistrationSubmitted | admin.registrations, admin.dashboard | registration_id; refetch daftar dan tampilkan notifikasi |
-| RegistrationStatusChanged | channel pendaftar terotorisasi (belum final), admin.registrations | registration_id; refetch status |
+| RegistrationStatusChanged | account.{userId}, admin.registrations | user_id; refetch status akun/pendaftaran |
 | InvoiceChanged | student pemilik, admin.payments, admin.dashboard | invoice_id; refetch invoice/kelayakan |
 | PaymentChanged | student pemilik, admin.payments, admin.dashboard | invoice_id; refetch invoice, keuangan dan kelayakan |
 
-Payload contoh `{"session_id":12,"occurred_at":"2026-11-30T08:01:00Z"}`. Untuk channel dashboard boleh hanya sinyal invalidasi tanpa ID pribadi. Jangan kirim token, nominal, email, nama atau biodata. Queue database mengirim event setelah commit; event hanya invalidasi, bukan sumber kebenaran. Refetch dengan coalescing, cegah listener ganda dan respons usang. Reconnect/resubscribe mengambil ulang state; disconnected tampilkan status dan refresh manual. REST tetap jalan ketika Reverb/queue gagal. Otorisasi subscription saja tidak cukup: evaluasi hak penerima ketika broadcast, cabut koneksi/subscription yang tidak berhak ketika status berubah; detail revokasi diuji sebelum produksi. Logout melepas subscription. Event bisa duplikat atau tidak berurutan. Jangan menganggap kegagalan broadcast sebagai kegagalan mutasi yang sudah commit.
+Payload contoh `{"session_id":12,"occurred_at":"2026-11-30T08:01:00Z"}`. RegistrationStatusChanged hanya mengirim `user_id` atau sinyal invalidasi minimum; jangan kirim token status, token absensi, nominal, email, nama atau biodata. Queue database mengirim event setelah commit; event hanya invalidasi, bukan sumber kebenaran. Refetch dengan coalescing, cegah listener ganda dan respons usang. Reconnect/resubscribe mengambil ulang state; disconnected tampilkan status dan refresh manual. REST tetap jalan ketika Reverb/queue gagal. Otorisasi subscription saja tidak cukup: evaluasi hak penerima ketika broadcast, cabut koneksi/subscription yang tidak berhak ketika status berubah; detail revokasi diuji sebelum produksi. Logout melepas subscription. Event bisa duplikat atau tidak berurutan. Jangan menganggap kegagalan broadcast sebagai kegagalan mutasi yang sudah commit.
 
 ## 12. Pengujian kontrak dan acceptance
 
-- Uji login, CSRF, expiry, ganti password wajib, role, ownership untuk setiap endpoint dan channel.
+- Uji login, CSRF, expiry password sementara 24 jam, ganti password wajib, akses terbatas pending/rejected, role, ownership untuk setiap endpoint dan channel.
 - Uji pendaftaran/approval bersamaan, kelas lintas program, duplikasi jadwal/membership; inactive tidak menghapus sejarah.
 - Uji tagihan meeting/monthly/package; snapshot harga, cakupan salah, duplikasi, pembayaran penuh saja, void dan audit.
-- Uji check-in tanpa pelunasan, paket habis/kedaluwarsa, token salah, sesi closed, duplicate, race close/void/kuota terakhir menggunakan MySQL target.
+- Uji check-in tanpa pelunasan, paket habis/kedaluwarsa, token salah, batas lima percobaan per menit per siswa-sesi, rotasi token, sesi closed, duplicate, race close/void/kuota terakhir menggunakan MySQL target.
 - Uji ekspor filter sama dan akses lintas siswa ditolak; file MIME dan Excel formula injection.
 - Uji loading/disabled, input dipertahankan pada gagal, timeout reconciliation, no artificial delay.
 - Uji event sesudah commit, akses channel salah ditolak, reconnect refetch, queue gagal tanpa menghilangkan data REST.
 - Gunakan fixture dummy; jangan memasukkan kredensial nyata ke repository. Buat feature test Laravel dan integration test Nuxt berdasarkan kontrak ini; mock UI tidak menggantikan pengujian API nyata.
 
+DEC-001: approval siswa di bawah umur wajib memeriksa verifikasi wali manual melalui konfirmasi langsung. Metadata hasil persetujuan, waktu, admin verifier, versi kebijakan, dan catatan konfirmasi wajib tersedia; tanpa metadata lengkap approval ditolak. MVP tidak menggunakan OTP, tanda tangan digital, upload KTP, atau integrasi pihak ketiga. Pendaftaran pending/rejected yang mencapai 90 hari ditandai untuk review manual; anonimisasi hanya dilakukan melalui aksi admin sesuai kebijakan retensi dan tidak menghapus histori absensi/pembayaran.
+
 ## 13. Keputusan terbuka dan sinkronisasi
 
-Kontrak ini merupakan usulan teknis, bukan implementasi yang telah diuji. Sebelum task terdampak, selesaikan OD-02 field pendaftaran/wali, OD-03 keterlambatan, OD-04 profil editable, OD-05 status pra-aktivasi dan FR-RT06, OD-06 token/recovery/password sementara, OD-07 kapasitas, OD-08 roster/Alpa belum bayar, OD-09 jatuh tempo/awal paket/konsumsi dan renewal dini, OD-10 koreksi invoice/bukti transfer/kuitansi. Paket dengan kuota sekaligus masa berlaku sudah disepakati; catat keputusan di PRD saat sinkronisasi berikutnya. Nama endpoint, pagination default, channel admin.dashboard, method aksi dan kode error adalah keputusan desain yang diusulkan di dokumen ini. Tidak menambah fitur di luar PRD. Versi framework belum ditetapkan. Jangan coding bagian yang masih bergantung keputusan terbuka sebelum review; bila kontrak berubah perbarui dokumen dan task terkait dalam commit yang sama.
+Kontrak ini merupakan usulan teknis, bukan implementasi yang telah diuji. DEC-001 telah menetapkan field utama pendaftaran/profil, verifikasi wali manual, retensi manual 90 hari, akses terbatas pending/rejected, password sementara 24 jam, reset admin-assisted, dan token absensi dengan rate limit/rotasi. Sebelum task terdampak, selesaikan OD-03 keterlambatan, OD-07 kapasitas, OD-08 roster/Alpa belum bayar, OD-09 jatuh tempo/awal paket/konsumsi dan renewal dini, OD-10 koreksi invoice/bukti transfer/kuitansi. Paket dengan kuota sekaligus masa berlaku sudah disepakati; catat keputusan di PRD saat sinkronisasi berikutnya. Nama endpoint, pagination default, channel admin.dashboard, method aksi dan kode error adalah keputusan desain yang diusulkan di dokumen ini. Tidak menambah fitur di luar PRD. Versi framework belum ditetapkan. Jangan coding bagian yang masih bergantung keputusan terbuka sebelum review; bila kontrak berubah perbarui dokumen dan task terkait dalam commit yang sama.

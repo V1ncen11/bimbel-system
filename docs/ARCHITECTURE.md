@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System |
-| Versi | 1.1 |
+| Versi | 1.3 |
 | Status | Rancangan teknis untuk ditinjau |
-| Acuan | docs/PRD.md v1.2 |
+| Acuan | docs/PRD.md v1.4 |
 | Bahasa | Indonesia |
 
 ## 1. Tujuan dan prinsip
@@ -137,7 +137,7 @@ Development: Nuxt `localhost:3000`, Laravel `localhost:8000`, Reverb `localhost:
 5. Request terlindungi memakai session cookie; backend memeriksa role, status akun, kewajiban ganti password dan kepemilikan.
 6. Logout membatalkan session, meregenerasi token CSRF, membersihkan state dan melepas subscription Echo.
 
-Cookie session HttpOnly, Secure di produksi, SameSite sesuai topologi; cookie CSRF dibaca client untuk header X-XSRF-TOKEN. Jangan simpan password atau bearer token session di localStorage. Tangani session kedaluwarsa tanpa loop redirect atau pengulangan mutasi otomatis. Pengguna pending/rejected tidak dapat mengakses portal siswa; mekanisme akses halaman status sebelum aktivasi belum diputuskan.
+Cookie session HttpOnly, Secure di produksi, SameSite sesuai topologi; cookie CSRF dibaca client untuk header X-XSRF-TOKEN. Jangan simpan password atau bearer token session di localStorage/sessionStorage. Tangani session kedaluwarsa tanpa loop redirect atau pengulangan mutasi otomatis. Pengguna pending/rejected dapat login melalui session Sanctum dengan akses terbatas: status pendaftaran, informasi akun minimum, pengajuan ulang untuk rejected, dan logout. Mereka tidak boleh mengakses portal siswa aktif. Siswa inactive juga ditolak dari fitur siswa.
 
 ### 7.3 Kontrak umum (usulan)
 
@@ -153,7 +153,9 @@ Cookie session HttpOnly, Secure di produksi, SameSite sesuai topologi; cookie CS
 
 ### 8.1 Pendaftaran
 
-Gunakan transaksi untuk persetujuan, pembuatan/aktivasi akun, nomor induk dan penempatan kelas. Kunci record pendaftaran saat perubahan status untuk mencegah approval ganda. Terapkan unique constraint email dan nomor induk. Cegah pendaftaran pending ganda dengan mekanisme database yang aman terhadap request bersamaan; desain tepatnya di DATABASE.md. Hash password menggunakan fasilitas Laravel; jangan simpan plaintext dalam tabel, log atau event. Admin tidak boleh mengaktifkan akun yang tidak memenuhi aturan bisnis.
+Gunakan transaksi untuk persetujuan, pembuatan/aktivasi akun, nomor induk dan penempatan kelas. Kunci record pendaftaran saat perubahan status untuk mencegah approval ganda. Terapkan unique constraint email dan nomor induk. Pendaftar rejected dapat mengajukan ulang menggunakan record akun dan registration yang sama; jangan membuat akun duplikat. Cegah pendaftaran pending ganda dengan mekanisme database yang aman terhadap request bersamaan. Validasi `education_status`, `school_name`, dan `education_level` secara kondisional; `school_name` dan `education_level` wajib untuk `schooling`/`graduated` dan harus NULL untuk `not_yet_schooling`. Persetujuan privasi dan metadata verifikasi wali manual disimpan sesuai skema. Admin harus memperoleh konfirmasi langsung, mencatat hasil, waktu, actor, versi kebijakan, dan catatan, serta menolak approval siswa di bawah umur tanpa persetujuan terkonfirmasi. Hash password menggunakan fasilitas Laravel; jangan simpan plaintext dalam tabel, log atau event. Admin tidak boleh mengaktifkan akun yang tidak memenuhi aturan bisnis.
+
+Login pending/rejected membuat session terbatas yang hanya dapat mengakses `/me`, status pendaftaran, pengajuan ulang bila rejected, dan logout. Backend menolak seluruh endpoint siswa/admin lainnya. Perubahan status dilakukan atomik; setelah commit, event invalidasi dikirim ke private channel akun dan frontend mengambil ulang status melalui REST.
 
 ### 8.2 Absensi
 
@@ -165,7 +167,7 @@ Gunakan transaksi untuk persetujuan, pembuatan/aktivasi akun, nomor induk dan pe
 6. Saat admin menutup sesi, isi Alpa bagi peserta yang berhak tanpa status dan pertahankan catatan lain secara atomik. Koreksi admin menyimpan alasan, pelaku, waktu dan nilai sebelum/sesudah.
 7. Broadcast hanya setelah transaksi berhasil commit. Kegagalan pengiriman event tidak membatalkan absensi yang telah tersimpan.
 
-Token tidak masuk log, payload broadcast atau API siswa. Batasi percobaan token dan gunakan penyimpanan yang aman (usulan: hash token dengan pemeriksaan server; tampilkan kepada admin saat pembuatan, prosedur pengambilan ulang/rotasi perlu ditentukan). Token bukan bukti lokasi fisik. Jangan hapus riwayat hanya karena siswa dinonaktifkan atau keluar kelas.
+Token tidak masuk log, payload broadcast atau API siswa. Simpan hash token, tampilkan token hanya kepada admin saat sesi dibuka atau dirotasi dengan `Cache-Control: no-store`, dan terapkan maksimal lima percobaan salah per menit untuk setiap kombinasi siswa-sesi. Rotasi saat sesi aktif langsung membatalkan token sebelumnya dan dicatat pada audit session. Token bukan bukti lokasi fisik. Jangan hapus riwayat hanya karena siswa dinonaktifkan atau keluar kelas.
 
 ### 8.3 Laporan
 
@@ -199,7 +201,7 @@ REST API melakukan mutasi → MySQL commit → event Laravel dijadwalkan setelah
 
 ### 9.2 Channel dan keamanan
 
-Usulan nama private channel: `admin.attendance.{sessionId}`, `admin.registrations`, `admin.payments`, `student.{studentId}`. Untuk sesi dibuka/ditutup, kirim event ke channel siswa yang berhak atau gunakan channel kelas dengan strategi pencabutan akses yang teruji. Channel status pendaftaran belum difinalisasi hingga OD-05 selesai. Nama akhir dan payload ada di API_SPEC.md.
+Nama private channel: `admin.attendance.{sessionId}`, `admin.registrations`, `admin.payments`, `student.{studentId}`, dan `account.{userId}`. Channel account dipakai untuk status akun/pendaftaran dan hanya dapat diotorisasi oleh akun pemilik; channel student tetap hanya untuk siswa aktif. Untuk sesi dibuka/ditutup, kirim event ke channel siswa yang berhak. Tidak ada channel publik untuk status pendaftaran.
 
 - Endpoint broadcast auth memverifikasi session dan policy, bukan sekadar ID pada nama channel.
 - Otorisasi subscription saja tidak cukup untuk perubahan hak ketika koneksi masih hidup; pastikan penerima event berikutnya tetap berhak dan putus/lepas subscription saat logout. Minimalkan payload agar event lama tidak mengungkap data pribadi.
@@ -223,7 +225,7 @@ Frontend tidak menggantikan constraint, transaksi, locking dan rate limiting bac
 - Secret di environment backend; commit hanya `.env.example` tanpa nilai rahasia. Jangan letakkan data siswa asli di repository atau seed.
 - Gunakan timezone penyimpanan konsisten (usulan UTC untuk timestamp, Asia/Jakarta untuk display dan jadwal lokal). Konversi filter tanggal lokal secara benar.
 - Log error dan audit dengan identitas request/aktor seperlunya; hindari password, token dan data sensitif. Nonaktifkan debug di produksi.
-- Backup MySQL dan konfigurasi yang dibutuhkan secara aman; uji restore. Kebijakan retensi dan persetujuan wali mengikuti keputusan PRD.
+- Backup MySQL dan konfigurasi yang dibutuhkan secara aman; uji restore. Pendaftaran pending/rejected yang mencapai 90 hari ditandai untuk review manual; admin dapat menganonimkan sesuai kebijakan retensi tanpa scheduler/penghapusan otomatis. Siswa yang berhenti dinonaktifkan dan histori administrasi, absensi, pembayaran, serta audit yang diperlukan dipertahankan.
 - Pantau health API, proses Nuxt, queue worker, Reverb, disk dan database; rotasi log.
 
 ## 12. Deployment
@@ -253,6 +255,6 @@ Urutan: setup → auth → pendaftaran → mata pelajaran/program/kelas/jadwal/k
 | Brand, komponen dan loading visual | DESIGN_SYSTEM.md |
 | Aturan coding agent dan skill | AGENTS.md dan .agents/skills/ |
 | Task, dependensi dan kriteria lulus | TASKS.md |
-| Field pendaftaran/profil, batas keterlambatan, status pendaftaran pra-aktivasi, distribusi token, recovery password, retensi, beban, cakupan tagihan/paket dan kuitansi | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
+| Batas keterlambatan, roster, beban, cakupan tagihan/paket dan kuitansi | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
 
 Dokumen ini tidak menggantikan PRD. Usulan teknis (origin, prefix API, struktur folder, nama event/channel, penyimpanan token dan snapshot) perlu ditinjau sebelum dijadikan kontrak final. Jika terdapat konflik, catat dan selesaikan bersama pemilik produk sebelum melanjutkan. Jangan mengarang keputusan produk yang belum disepakati.
