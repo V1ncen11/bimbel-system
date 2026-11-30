@@ -3,7 +3,7 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.1 |
+| Versi | 1.2 |
 | Status | Acuan MVP — menunggu peninjauan keputusan terbuka |
 | Platform | Aplikasi web responsif |
 | Model sistem | Single-tenant |
@@ -12,7 +12,7 @@
 
 ## 1. Gambaran Umum Produk
 
-Sistem Informasi Bimbingan Belajar adalah aplikasi web untuk satu lembaga bimbel yang mengintegrasikan informasi publik, pendaftaran siswa, pengelolaan program, kelas dan jadwal, absensi, monitoring real-time, serta laporan kehadiran.
+Sistem Informasi Bimbingan Belajar adalah aplikasi web untuk satu lembaga bimbel yang mengintegrasikan informasi publik, pendaftaran siswa, pengelolaan program, kelas dan jadwal, absensi, monitoring real-time, serta laporan kehadiran, tagihan dan pembayaran manual.
 
 ### 1.1 Tujuan
 
@@ -21,6 +21,7 @@ Sistem Informasi Bimbingan Belajar adalah aplikasi web untuk satu lembaga bimbel
 - Memungkinkan siswa aktif melakukan absensi mandiri melalui akun pribadi.
 - Memungkinkan admin memonitor kehadiran secara real-time tanpa refresh manual.
 - Mengurangi pekerjaan rekap manual melalui laporan Excel dan PDF.
+- Memudahkan pengelolaan harga, tagihan dan pembayaran penuh tanpa payment gateway.
 
 ## 2. Jenis Pengguna dan Hak Akses
 
@@ -31,7 +32,9 @@ Sistem Informasi Bimbingan Belajar adalah aplikasi web untuk satu lembaga bimbel
 | Login | Ya | Ya | Ya |
 | Mengakses portal siswa pribadi | Tidak | Ya | Tidak |
 | Melihat kelas, jadwal dan kehadiran pribadi | Tidak | Ya | Tidak |
-| Melakukan absensi pribadi | Tidak | Ya | Tidak |
+| Melakukan absensi pribadi | Tidak | Ya, jika lunas dan memenuhi validasi | Tidak |
+| Melihat tagihan, riwayat pembayaran dan kuitansi pribadi | Tidak | Ya | Tidak |
+| Mengelola mata pelajaran, harga, tagihan dan pembayaran | Tidak | Tidak | Ya |
 | Mengelola pendaftaran dan siswa | Tidak | Tidak | Ya |
 | Mengelola program, kelas dan jadwal | Tidak | Tidak | Ya |
 | Membuka/menutup sesi absensi | Tidak | Tidak | Ya |
@@ -51,11 +54,14 @@ Guest adalah pengunjung yang belum terautentikasi, bukan role akun yang disimpan
 - Sesi absensi manual menggunakan token enam digit.
 - Monitoring absensi, pembaruan sesi dan notifikasi pendaftaran secara real-time.
 - Laporan kehadiran dengan filter dan ekspor Excel (.xlsx) serta PDF (.pdf).
+- Master mata pelajaran, program dan harga dinamis; publikasi program oleh admin.
+- Kepesertaan program, tagihan manual, pembayaran penuh tunai/transfer, kuitansi PDF dan laporan keuangan Excel/PDF.
+- Validasi pelunasan pada absensi dan pembaruan pembayaran real-time.
 
 ### 3.2 Di Luar MVP
 
 - Multi-tenant, akun pengajar dan portal orang tua.
-- Pembayaran online, ujian online dan pengelolaan materi pembelajaran (LMS).
+- Payment gateway, pembayaran online, cicilan, tagihan otomatis, ujian online dan pengelolaan materi pembelajaran (LMS).
 - Absensi menggunakan QR Code, GPS dan pengenalan wajah.
 - Pembukaan atau penutupan sesi absensi secara otomatis.
 - Pengajuan izin oleh siswa dan notifikasi WhatsApp otomatis.
@@ -79,13 +85,16 @@ Aturan:
 - Email harus unik antar akun dan pengajuan pendaftaran Pending yang duplikat harus dicegah.
 - Nomor induk siswa yang unik dibuat otomatis oleh sistem.
 - Password, termasuk password sementara, wajib di-hash; jangan pernah mengekspos atau mencatat kredensial dalam bentuk teks biasa.
-- Admin dapat menonaktifkan siswa tanpa menghapus riwayat kehadiran.
+- Admin menonaktifkan siswa tanpa menghapus data, riwayat kehadiran atau pembayaran; dapat mengaktifkan kembali sesuai kebutuhan.
 - Hanya siswa aktif dengan keanggotaan kelas yang sesuai yang dapat melakukan absensi.
 - Persetujuan dan pembuatan akun harus bersifat atomik dan aman terhadap persetujuan ganda.
 
 ### 4.2 Program, Kelas dan Jadwal
 
 - Satu program memiliki banyak kelas; satu kelas merupakan bagian dari satu program.
+- Admin dapat menambah, mengubah dan menonaktifkan program dan mata pelajaran; mata pelajaran dapat digunakan di beberapa program. Kelas merujuk pada mata pelajaran yang tersedia pada programnya.
+- Admin mengatur harga program dalam rupiah, jenis biaya (per pertemuan, per bulan, per paket), serta status publikasi. Program aktif dan dipublikasikan tampil di website publik dengan harga dan periode biaya dari database.
+- Kepesertaan siswa pada program dicatat terpisah dari keanggotaan kelas agar biaya program tidak ditagih berulang untuk setiap kelas.
 - Satu siswa dapat mengikuti banyak kelas dan satu kelas dapat memiliki banyak siswa (many-to-many).
 - Satu kelas dapat memiliki beberapa jadwal mingguan dengan hari, jam mulai dan jam selesai.
 - Admin mengelola keanggotaan dan jadwal; keanggotaan duplikat tidak diperbolehkan.
@@ -98,7 +107,7 @@ Aturan:
 1. Admin memilih kelas dan jadwal serta membuka sesi absensi bertanggal secara manual.
 2. Sistem menghasilkan token enam digit dan menyediakan sesi bagi siswa yang berhak.
 3. Siswa login, memilih sesi aktif dan memasukkan token.
-4. Laravel memvalidasi autentikasi, status aktif siswa, keanggotaan, status sesi terbuka, token dan duplikasi absensi.
+4. Laravel memvalidasi autentikasi, status aktif siswa, keanggotaan, pelunasan yang relevan, status sesi terbuka, token dan duplikasi absensi.
 5. Sistem menyimpan kehadiran dengan timestamp yang dihasilkan server.
 6. Setelah transaksi database berhasil di-commit, sebuah event memicu pembaruan dashboard secara real-time.
 7. Admin memantau dan dapat mencatat/mengoreksi kehadiran disertai alasan.
@@ -106,6 +115,7 @@ Aturan:
 
 Aturan:
 
+- Pelunasan wajib pada program dan cakupan tagihan terkait; akun tetap dapat login dan melihat jadwal/riwayat/tagihan. Admin dapat mencatat kehadiran manual sebagai pengecualian dengan alasan dan audit.
 - Login wajib untuk absensi mandiri siswa; identitas berasal dari akun yang terautentikasi.
 - Satu siswa hanya dapat memiliki satu catatan absensi per sesi; terapkan constraint keunikan di database.
 - Sesi tertutup wajib menolak absensi mandiri lanjutan meskipun UI masih menampilkan sesi terbuka.
@@ -148,6 +158,18 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 - Jika WebSocket gagal, operasi REST tetap berfungsi. Sediakan mekanisme refresh dan ambil ulang data terbaru saat koneksi kembali.
 - Tangani event duplikat atau yang datang tidak berurutan dengan aman; jangan menggandakan jumlah kehadiran.
 
+### 4.6 Tagihan dan Pembayaran Manual
+
+- Admin membuat tagihan manual untuk kepesertaan program; harga mengikuti harga program saat pembuatan dan disimpan sebagai snapshot. Perubahan harga tidak mengubah tagihan lama.
+- Biaya per pertemuan mencakup pertemuan tertentu, biaya bulanan mencakup bulan terkait, dan biaya paket mencakup masa atau jatah paket yang berlaku. Detail batas paket, identitas pertemuan dan periode ditetapkan sebelum implementasi.
+- Tidak ada cicilan atau pembayaran sebagian. Status tagihan hanya Belum Lunas dan Lunas. Pembayaran dilakukan tunai atau transfer di luar aplikasi; admin mengonfirmasi pembayaran penuh dengan nominal tagihan.
+- Satu tagihan hanya memiliki satu pembayaran valid; pembayaran ulang, nominal berbeda, dan tagihan duplikat untuk cakupan yang sama ditolak. Pencatatan wajib atomik.
+- Pembatalan pembayaran oleh admin memerlukan alasan, pelaku dan waktu; riwayat tidak dihapus. Status tagihan kembali Belum Lunas jika tidak ada pembayaran valid. Pembayaran pengganti dapat dicatat setelah pembatalan.
+- Siswa dapat melihat tagihan, status, riwayat dan kuitansi PDF miliknya. Admin dapat melihat, memfilter dan mengekspor laporan keuangan Excel/PDF serta mencetak kuitansi pembayaran valid. Kuitansi yang dibatalkan tidak boleh dianggap bukti pelunasan aktif.
+- Absensi mandiri hanya diperbolehkan jika tagihan yang mencakup pertemuan/bulan/paket terkait lunas; tagihan yang belum dibuat tidak dianggap lunas. Program lain yang belum lunas tidak memblokir program yang sudah lunas. Pembatalan pembayaran tidak menghapus riwayat absensi terdahulu.
+- Perubahan tagihan dan pembayaran memicu pembaruan dashboard siswa terkait dan statistik admin melalui private channel setelah commit; REST tetap otoritatif. Token absensi, bukti transfer dan detail finansial tidak disiarkan dalam payload event.
+- Laporan keuangan menggunakan filter periode, program, siswa, metode dan status yang relevan; pisahkan total tagihan dari penerimaan pembayaran valid, serta tampilkan pembatalan secara jelas.
+
 ## 5. Kebutuhan Fungsional
 
 ### 5.1 Guest — Website Publik
@@ -156,7 +178,7 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 |---|---|
 | FR-G01 | Melihat landing page |
 | FR-G02 | Melihat profil lembaga |
-| FR-G03 | Melihat informasi program |
+| FR-G03 | Melihat informasi program aktif yang dipublikasikan beserta harga dan jenis biaya |
 | FR-G04 | Mengajukan pendaftaran mandiri |
 | FR-G05 | Mengakses login |
 
@@ -168,11 +190,13 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 | FR-S02 | Melihat kelas yang diikuti |
 | FR-S03 | Melihat jadwal kelas sendiri |
 | FR-S04 | Melihat sesi absensi aktif yang dapat diikuti |
-| FR-S05 | Melakukan absensi menggunakan token |
+| FR-S05 | Melakukan absensi menggunakan token dengan validasi pelunasan terkait |
 | FR-S06 | Melihat riwayat kehadiran pribadi |
 | FR-S07 | Melihat dan memperbarui field profil yang diizinkan |
 | FR-S08 | Mengubah password |
 | FR-S09 | Logout |
+| FR-S10 | Melihat tagihan dan status pembayaran pribadi |
+| FR-S11 | Melihat riwayat pembayaran pribadi dan mengunduh kuitansi PDF |
 
 ### 5.3 Admin — Dashboard Admin
 
@@ -195,6 +219,16 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 | FR-A15 | Logout |
 | FR-A16 | Mengekspor laporan kehadiran sesuai filter ke Excel |
 | FR-A17 | Mengekspor laporan kehadiran sesuai filter ke PDF |
+| FR-A18 | Mengelola mata pelajaran dan relasi program |
+| FR-A19 | Mengatur harga, jenis biaya dan publikasi program |
+| FR-A20 | Mengelola kepesertaan program |
+| FR-A21 | Membuat dan melihat tagihan manual |
+| FR-A22 | Mengonfirmasi pembayaran penuh tunai/transfer |
+| FR-A23 | Membatalkan pembayaran dengan alasan dan audit |
+| FR-A24 | Mencetak kuitansi PDF |
+| FR-A25 | Melihat dan memfilter laporan keuangan |
+| FR-A26 | Mengekspor laporan keuangan Excel |
+| FR-A27 | Mengekspor laporan keuangan PDF |
 
 ### 5.4 Kebutuhan Real-time
 
@@ -206,15 +240,16 @@ Belum absen merupakan status tampilan bagi siswa yang berhak tetapi belum memili
 | FR-RT04 | Menonaktifkan formulir absensi ketika sesi ditutup |
 | FR-RT05 | Memberi notifikasi pendaftaran baru kepada admin yang terhubung |
 | FR-RT06 | Memperbarui status pendaftaran pada halaman terhubung yang terotorisasi |
+| FR-RT07 | Memperbarui tagihan, status pelunasan dan akses absensi siswa terkait secara real-time |
+| FR-RT08 | Memperbarui statistik pembayaran admin secara real-time |
 
-Total: 37 kebutuhan fungsional (5 Guest + 9 Siswa + 17 Admin + 6 Real-time).
+Total: 51 kebutuhan fungsional (5 Guest + 11 Siswa + 27 Admin + 8 Real-time).
 
 ## 6. Kebutuhan Nonfungsional
 
 | ID | Aspek | Ketentuan |
 |---|---|---|
 | NFR-01 | Responsivitas | Alur utama berfungsi pada smartphone, tablet dan desktop |
-| NFR-13 | Pencegahan multiple submission | Tombol yang memicu request harus menampilkan loading indicator dan dinonaktifkan selama request berlangsung untuk mencegah pengiriman berulang. Backend tetap wajib mencegah duplikasi data. |
 | NFR-02 | Keamanan autentikasi | Laravel Sanctum; konfigurasi session/cookie dan CSRF yang aman untuk browser |
 | NFR-03 | Otorisasi | Terapkan role, kepemilikan data dan akses private channel pada backend |
 | NFR-04 | Integritas data | Constraint database dan transaksi mencegah duplikasi serta kondisi tidak konsisten |
@@ -226,22 +261,19 @@ Total: 37 kebutuhan fungsional (5 Guest + 9 Siswa + 17 Admin + 6 Real-time).
 | NFR-10 | Lokalisasi | UI bahasa Indonesia dan penyajian waktu Asia/Jakarta; timestamp server konsisten |
 | NFR-11 | Perlindungan data | Hash password, lindungi secrets, gunakan HTTPS di produksi dan pelihara backup |
 | NFR-12 | Aksesibilitas | Input berlabel, navigasi keyboard, fokus terlihat dan kontras terbaca |
+| NFR-13 | Pencegahan multiple submission | Tombol yang memicu request menampilkan loading indicator dan dinonaktifkan selama request berlangsung; backend tetap mencegah duplikasi. |
 
-### Standar Interaksi Asynchronous
+### 6.1 Standar Interaksi Asynchronous
 
-- Tombol yang memicu request asynchronous wajib
-  menampilkan loading indicator.
+- Tombol yang memicu request asynchronous wajib menampilkan loading indicator.
 - Tombol dinonaktifkan selama request berlangsung.
-- Mencegah pengiriman request berulang akibat spam klik.
-- Loading state berakhir setelah request berhasil
-  atau gagal, tanpa delay buatan.
+- Mencegah pengiriman request berulang akibat spam klik, termasuk submit melalui keyboard.
+- Loading state berakhir setelah request berhasil atau gagal, tanpa delay buatan.
 - Menampilkan feedback keberhasilan atau kegagalan.
-- Tombol dapat digunakan kembali ketika request gagal.
-- Data input tetap dipertahankan jika request gagal.
-- Backend wajib mencegah duplikasi transaksi meskipun
-  validasi frontend dilewati.
-- Navigasi biasa tidak wajib menggunakan loading
-  indicator apabila tidak memerlukan proses asynchronous.
+- Tombol dapat digunakan kembali ketika request gagal jika aksi masih valid.
+- Data input tetap dipertahankan jika request gagal, dengan pengecualian keamanan kredensial.
+- Backend wajib mencegah duplikasi transaksi meskipun validasi frontend dilewati.
+- Navigasi biasa tidak wajib menggunakan loading indicator apabila tidak memerlukan proses asynchronous.
 
 ## 7. Teknologi dan Batasan Teknis
 
@@ -270,7 +302,7 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | AC-02 | FR-A03–04, FR-S08 | Admin dapat mendaftarkan siswa langsung; password sementara wajib diganti; email duplikat ditolak |
 | AC-03 | FR-G05, FR-S09, FR-A15 | Akun valid dapat login/logout; endpoint yang dilindungi menolak permintaan tanpa autentikasi |
 | AC-04 | FR-A05–08, FR-S02–03 | Admin mengelola program, kelas, keanggotaan dan jadwal; siswa dapat mengikuti beberapa kelas dan hanya melihat jadwal sendiri |
-| AC-05 | FR-A09, FR-S04–05 | Admin membuka sesi manual; siswa aktif yang berhak dengan token benar berhasil absen satu kali |
+| AC-05 | FR-A09, FR-S04–05 | Admin membuka sesi manual; siswa aktif yang berhak dan lunas dengan token benar berhasil absen satu kali |
 | AC-06 | FR-S05, NFR-04 | Token salah, siswa tidak aktif, bukan anggota, sesi tertutup dan pengajuan duplikat ditolak; permintaan bersamaan tidak menghasilkan catatan duplikat |
 | AC-07 | FR-A09–11 | Penutupan sesi mencatat Alpa hanya bagi siswa yang berhak tanpa catatan status; Hadir, Terlambat, Izin dan Sakit yang sudah ada tetap utuh |
 | AC-08 | FR-A11, FR-S06 | Koreksi tercatat dalam audit dan riwayat siswa mencerminkan perubahan terotorisasi; riwayat bertahan setelah penghapusan keanggotaan |
@@ -279,10 +311,17 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | AC-11 | FR-RT01–02 | Dua browser terhubung menunjukkan pembaruan baris dan statistik absensi tanpa refresh setelah pengajuan berhasil |
 | AC-12 | FR-RT03–04 | Pembukaan dan penutupan sesi memperbarui UI siswa yang berhak; server menolak absensi setelah sesi ditutup terlepas dari kondisi UI |
 | AC-13 | FR-RT05–06 | Pendaftaran baru memberi notifikasi admin terhubung; pembaruan status hanya sampai kepada pendaftar/halaman status yang terotorisasi |
-| AC-14 | FR-RT01–06, NFR-09 | Saat WebSocket tidak tersedia, absensi tetap berhasil melalui API; koneksi ulang memulihkan kondisi terkini tanpa jumlah duplikat |
+| AC-14 | FR-RT01–08, NFR-09 | Saat WebSocket tidak tersedia, absensi tetap berhasil melalui API; koneksi ulang memulihkan kondisi terkini tanpa jumlah duplikat |
 | AC-15 | NFR-01, NFR-07, NFR-12 | Alur pendaftaran, login, absensi dan administrasi dapat digunakan di mobile dan desktop dengan formulir yang aksesibel |
 | AC-16 | FR-S01, FR-S07–08, FR-A01, FR-A13–14 | Dashboard menampilkan data terotorisasi; perubahan profil dan lembaga tersimpan; perubahan password memerlukan validasi yang sesuai |
-| AC-17 | NFR-13 | Tombol menampilkan loading indicator dan dinonaktifkan selama request berlangsung. Klik berulang tidak menghasilkan duplikasi data. Jika request gagal, tombol kembali aktif dan input pengguna tetap dipertahankan. |
+| AC-17 | NFR-13 | Tombol menampilkan loading indicator dan dinonaktifkan selama request berlangsung. Klik berulang tidak menghasilkan duplikasi data. Jika request gagal, tombol kembali aktif jika aksi valid dan input pengguna tetap dipertahankan. |
+| AC-18 | FR-G03, FR-A18–20 | Admin dapat menambah mata pelajaran, mengatur tiga jenis biaya dan publikasi program; harga publik berasal dari database; siswa multi-kelas tidak ditagih ganda untuk cakupan yang sama. |
+| AC-19 | FR-A21–23 | Tagihan menyimpan harga awal; pembayaran penuh mengubah status menjadi Lunas; pembayaran sebagian, ganda dan tagihan duplikat ditolak; pembatalan diaudit dan mengembalikan status. |
+| AC-20 | FR-S05, FR-S10, FR-RT07 | Absensi mandiri ditolak jika tagihan terkait belum lunas/tidak ada/tidak berlaku, termasuk via API; program lain tetap dapat diakses sesuai pelunasan; pelunasan memperbarui UI tanpa refresh. |
+| AC-21 | FR-S11, FR-A24–27 | Kuitansi dan laporan keuangan PDF/Excel sesuai data terotorisasi, filter dan status transaksi; pembatalan tidak dihitung sebagai penerimaan valid. |
+| AC-22 | FR-RT07–08, NFR-03 | Dua browser memperlihatkan perubahan tagihan dan statistik setelah commit; channel tidak sah ditolak; reconnect mengambil data terkini. |
+| AC-23 | FR-A04, FR-A11 | Penonaktifan siswa mempertahankan riwayat kehadiran dan pembayaran; pengecualian absensi manual hanya oleh admin dengan alasan dan audit. |
+
 ## 9. Keputusan Terbuka Sebelum Implementasi Terkait
 
 | ID | Keputusan | Status |
@@ -295,6 +334,8 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | OD-06 | Cara penyampaian token, kredensial sementara dan prosedur pemulihan password | Belum ditetapkan |
 | OD-07 | Target performa/beban terukur dan perkiraan jumlah peserta | Belum ditetapkan |
 | OD-08 | Snapshot daftar peserta sesi dan penanganan pengecualian jadwal | Usulan; finalisasi dalam desain teknis |
+| OD-09 | Cakupan pertemuan, batas masa/jatah paket, aturan periode bulanan dan jatuh tempo | Belum ditetapkan |
+| OD-10 | Format kuitansi, bukti transfer opsional, kebijakan pembatalan dan koreksi tagihan | Belum ditetapkan |
 
 Jangan mengarang jawaban atas keputusan produk yang masih terbuka secara diam-diam. Selesaikan keputusan terkait sebelum mengimplementasikan fitur yang terdampak.
 
@@ -303,15 +344,15 @@ Jangan mengarang jawaban atas keputusan produk yang masih terbuka secara diam-di
 1. Finalisasi arsitektur, database, kontrak API dan design system.
 2. Susun AGENTS.md, skills dan rincian task beserta acceptance criteria.
 3. Inisialisasi Laravel, Nuxt dan MySQL.
-4. Implementasikan autentikasi, pendaftaran, siswa, kelas dan jadwal.
-5. Implementasikan dan uji absensi menggunakan REST API terlebih dahulu.
+4. Implementasikan autentikasi, pendaftaran, siswa, mata pelajaran, program, kepesertaan, kelas dan jadwal.
+5. Implementasikan tagihan dan pembayaran manual, lalu uji absensi dengan validasi pelunasan menggunakan REST API terlebih dahulu.
 6. Tambahkan event real-time, private channel dan pemulihan saat koneksi kembali.
-7. Implementasikan laporan dan ekspor.
+7. Implementasikan kuitansi, laporan kehadiran dan keuangan serta ekspor.
 8. Lakukan pengujian integrasi, otorisasi, konkurensi dan responsivitas.
 9. Lakukan deployment dan verifikasi pada server tujuan.
 
 ## 11. Definisi Selesai (Definition of Done)
 
-MVP dinyatakan selesai ketika seluruh kebutuhan fungsional dan nonfungsional dalam scope serta kriteria penerimaan yang berlaku telah diverifikasi, pengujian utama keamanan dan integritas data lulus, dokumentasi teknis sesuai implementasi, serta aplikasi dapat di-deploy dan digunakan untuk pendaftaran, absensi dan pelaporan. Kebutuhan yang belum diimplementasikan atau gagal harus dicatat secara eksplisit, bukan ditandai selesai.
+MVP dinyatakan selesai ketika seluruh kebutuhan fungsional dan nonfungsional dalam scope serta kriteria penerimaan yang berlaku telah diverifikasi, pengujian utama keamanan dan integritas data lulus, dokumentasi teknis sesuai implementasi, serta aplikasi dapat di-deploy dan digunakan untuk pendaftaran, pembayaran, absensi dan pelaporan. Kebutuhan yang belum diimplementasikan atau gagal harus dicatat secara eksplisit, bukan ditandai selesai.
 
 Setiap perubahan scope memerlukan pembaruan PRD ini serta spesifikasi teknis dan task yang terdampak sebelum implementasi.

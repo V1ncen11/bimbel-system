@@ -3,9 +3,9 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System |
-| Versi | 1.0 |
+| Versi | 1.1 |
 | Status | Rancangan teknis untuk ditinjau |
-| Acuan | docs/PRD.md v1.1 |
+| Acuan | docs/PRD.md v1.2 |
 | Bahasa | Indonesia |
 
 ## 1. Tujuan dan prinsip
@@ -98,9 +98,11 @@ Struktur frontend merupakan usulan mengikuti konvensi Nuxt dengan direktori app;
 | Authentication | Login, logout, identitas, perubahan password, kewajiban ganti password sementara |
 | Registration | Pendaftaran mandiri/manual, persetujuan/penolakan, aktivasi atomik |
 | Students | Biodata, nomor induk unik, status aktif |
-| Academic | Program, kelas, keanggotaan dan jadwal mingguan |
+| Academic | Program, mata pelajaran, publikasi, harga, kepesertaan, kelas, keanggotaan dan jadwal mingguan |
+| Billing | Tagihan manual, snapshot harga dan cakupan biaya |
+| Payment | Konfirmasi pembayaran penuh, pembatalan, audit dan kuitansi |
 | Attendance | Sesi manual, token, validasi, pencatatan, penutupan, koreksi dan audit |
-| Reporting | Filter, statistik, Excel dan PDF |
+| Reporting | Filter, statistik, Excel dan PDF untuk kehadiran dan keuangan |
 | Institution | Profil lembaga dan informasi publik |
 | Real-time | Event, channel authorization, broadcast setelah commit |
 
@@ -109,8 +111,8 @@ Alur request: route → middleware → Form Request/authorization → controller
 ## 6. Frontend dan rendering
 
 - Public layout: beranda, profil, program, pendaftaran dan login. SSR untuk halaman informasi publik dan SEO.
-- Student layout: dashboard, kelas, jadwal, sesi absensi, riwayat, profil.
-- Admin layout: dashboard, pendaftaran, siswa, program, kelas, jadwal, sesi, monitoring, laporan, profil lembaga.
+- Student layout: dashboard, kelas, jadwal, sesi absensi, riwayat, tagihan, pembayaran, kuitansi, profil.
+- Admin layout: dashboard, pendaftaran, siswa, program, mata pelajaran, kepesertaan, kelas, jadwal, tagihan, pembayaran, sesi, monitoring, laporan, profil lembaga.
 - Dashboard dilindungi dan dapat dirender client-side; jangan cache halaman atau respons pribadi secara publik.
 - Middleware Nuxt membantu redirect dan pengalaman pengguna, bukan pengganti otorisasi Laravel.
 - Gunakan composable API terpusat untuk cookie, CSRF, error dan tipe data. Jangan menyebar URL backend di komponen.
@@ -157,7 +159,7 @@ Gunakan transaksi untuk persetujuan, pembuatan/aktivasi akun, nomor induk dan pe
 
 1. Admin membuka sesi untuk kelas/jadwal dan tanggal aktual; token enam digit dibuat menggunakan generator acak yang aman.
 2. Usulan teknis: snapshot peserta yang berhak saat sesi dibuka untuk menjaga laporan historis. Finalisasi perlakuan terhadap perubahan keanggotaan saat sesi berjalan sebelum implementasi.
-3. Siswa mengirim token melalui API; identitas diambil dari session. Periksa akun aktif, hak kelas/snapshot, status sesi, token, waktu dan duplikasi.
+3. Siswa mengirim token melalui API; identitas diambil dari session. Periksa akun aktif, hak kelas/snapshot, pelunasan terkait, status sesi, token, waktu dan duplikasi.
 4. Gunakan transaksi dan penguncian record sesi dengan urutan konsisten pada operasi submit dan close agar absensi tidak dapat lolos setelah penutupan. Unique constraint `(attendance_session_id, student_id)` menjadi perlindungan terakhir.
 5. Catat waktu server dan status Hadir/Terlambat berdasarkan kebijakan yang disepakati. Batas keterlambatan masih terbuka.
 6. Saat admin menutup sesi, isi Alpa bagi peserta yang berhak tanpa status dan pertahankan catatan lain secara atomik. Koreksi admin menyimpan alasan, pelaku, waktu dan nilai sebelum/sesudah.
@@ -168,6 +170,16 @@ Token tidak masuk log, payload broadcast atau API siswa. Batasi percobaan token 
 ### 8.3 Laporan
 
 Gunakan satu logika query/filter untuk tabel, ringkasan dan ekspor. Ekspor seluruh hasil filter terotorisasi, bukan hanya halaman aktif. Excel harus memperlakukan input teks sebagai teks untuk mencegah formula injection. PDF dan Excel tidak boleh tersedia melalui URL publik permanen. Batasi rentang/beban ekspor sesuai hasil pengujian; pekerjaan besar dapat dipindahkan ke queue bila diperlukan dan disepakati.
+
+### 8.4 Billing dan Payment
+
+- Pisahkan kepesertaan program dari keanggotaan kelas. Billing menentukan cakupan tagihan per pertemuan, bulan atau paket; detail identitas cakupan dan masa berlaku difinalisasi di DATABASE.md dan keputusan OD-09.
+- Simpan snapshot nominal dan jenis biaya pada tagihan; gunakan DECIMAL, bukan floating point, untuk nominal rupiah. Jangan mempercayai nominal yang dikirim frontend.
+- Admin membuat tagihan manual; constraint database mencegah tagihan duplikat pada kepesertaan dan cakupan yang sama. Tidak ada scheduler tagihan, cicilan atau payment gateway.
+- Konfirmasi pembayaran mengunci record tagihan dalam transaksi, memeriksa status, mencatat pembayaran penuh dan memperbarui status. Pastikan hanya satu pembayaran valid per tagihan, termasuk pada request bersamaan. Pembatalan menggunakan transaksi dan audit; pertahankan histori, izinkan pembayaran pengganti yang valid.
+- Attendance memanggil aturan kelayakan pembayaran pada backend untuk sesi terkait; tidak ada tagihan yang relevan atau belum lunas berarti ditolak. Periksa akun dan keanggotaan serta paket masih berlaku. Koordinasikan penguncian pembayaran/absensi secara konsisten agar pembatalan dan absensi bersamaan tidak menghasilkan keputusan keliru. Tentukan urutan lock di DATABASE.md.
+- Admin dapat mencatat kehadiran manual sebagai pengecualian dengan audit. Pembatalan pembayaran tidak menghapus kehadiran historis. Akun belum lunas tetap dapat mengakses portal dan program lain yang memenuhi syarat.
+- Kuitansi dan laporan menggunakan query otoritatif dan policy kepemilikan. Pembayaran batal tidak dihitung sebagai penerimaan valid. File bukti transfer, jika nanti disepakati, disimpan privat dan tidak ditayangkan di URL publik.
 
 ## 9. WebSocket dan Queue
 
@@ -182,10 +194,12 @@ REST API melakukan mutasi → MySQL commit → event Laravel dijadwalkan setelah
 | AttendanceSessionClosed | Siswa dan admin yang berhak | Nonaktifkan form dan refresh data |
 | RegistrationSubmitted | Admin | Notifikasi pendaftaran baru |
 | RegistrationStatusChanged | Pendaftar terotorisasi | Refresh status pendaftaran |
+| InvoiceChanged | Siswa pemilik dan admin berhak | Refresh tagihan dan kelayakan absensi |
+| PaymentChanged | Siswa pemilik dan admin berhak | Refresh status pembayaran dan statistik |
 
 ### 9.2 Channel dan keamanan
 
-Usulan nama private channel: `admin.attendance.{sessionId}`, `admin.registrations`, `student.{studentId}`. Untuk sesi dibuka/ditutup, kirim event ke channel siswa yang berhak atau gunakan channel kelas dengan strategi pencabutan akses yang teruji. Channel status pendaftaran belum difinalisasi hingga OD-05 selesai. Nama akhir dan payload ada di API_SPEC.md.
+Usulan nama private channel: `admin.attendance.{sessionId}`, `admin.registrations`, `admin.payments`, `student.{studentId}`. Untuk sesi dibuka/ditutup, kirim event ke channel siswa yang berhak atau gunakan channel kelas dengan strategi pencabutan akses yang teruji. Channel status pendaftaran belum difinalisasi hingga OD-05 selesai. Nama akhir dan payload ada di API_SPEC.md.
 
 - Endpoint broadcast auth memverifikasi session dan policy, bukan sekadar ID pada nama channel.
 - Otorisasi subscription saja tidak cukup untuk perubahan hak ketika koneksi masih hidup; pastikan penerima event berikutnya tetap berhak dan putus/lepas subscription saat logout. Minimalkan payload agar event lama tidak mengungkap data pribadi.
@@ -197,7 +211,7 @@ Usulan nama private channel: `admin.attendance.{sessionId}`, `admin.registration
 
 ## 10. Standar interaksi asynchronous (NFR-13)
 
-Semua tombol yang memicu request asynchronous (login, daftar, simpan, edit, hapus, absensi, approval, buka/tutup sesi, ekspor) wajib memiliki state pending/loading dan proteksi request berulang. Gunakan guard synchronous sebelum await, disabled button selama proses, indikator dan label loading yang sesuai; tangani keyboard/form submit juga. Set state selesai menggunakan finally atau mekanisme setara. Jangan menambah delay buatan. Berikan feedback sukses/gagal, pertahankan input saat gagal (jangan menyimpan kredensial lebih lama dari kebutuhan), aktifkan kembali aksi yang masih valid. Pada sesi tertutup, tombol tetap nonaktif meski request berakhir. Navigasi biasa tidak wajib menampilkan loading tombol.
+Semua tombol yang memicu request asynchronous (login, daftar, simpan, edit, hapus, absensi, approval, buka/tutup sesi, buat tagihan, konfirmasi/pembatalan pembayaran, ekspor) wajib memiliki state pending/loading dan proteksi request berulang. Gunakan guard synchronous sebelum await, disabled button selama proses, indikator dan label loading yang sesuai; tangani keyboard/form submit juga. Set state selesai menggunakan finally atau mekanisme setara. Jangan menambah delay buatan. Berikan feedback sukses/gagal, pertahankan input saat gagal (jangan menyimpan kredensial lebih lama dari kebutuhan), aktifkan kembali aksi yang masih valid. Pada sesi tertutup, tombol tetap nonaktif meski request berakhir. Navigasi biasa tidak wajib menampilkan loading tombol.
 
 Frontend tidak menggantikan constraint, transaksi, locking dan rate limiting backend. Jangan retry otomatis mutasi yang hasilnya tidak diketahui tanpa mekanisme idempotensi/rekonsiliasi. Jika timeout, cek state melalui API sebelum mengulangi aksi kritis. Standar visual detail di DESIGN_SYSTEM.md; uji sesuai AC-17.
 
@@ -222,12 +236,12 @@ Kapasitas server belum ditentukan; ukur CPU, RAM, disk, jumlah koneksi WebSocket
 
 ## 13. Strategi pengujian dan urutan implementasi
 
-- Backend: feature tests autentikasi, otorisasi lintas role, approval, keanggotaan, token salah/benar, duplikasi, close vs submit bersamaan, audit, filter dan ekspor. Uji konkurensi dan constraint pada MySQL, bukan hanya SQLite.
+- Backend: feature tests autentikasi, otorisasi lintas role, approval, keanggotaan, token salah/benar, duplikasi, close vs submit bersamaan, audit, filter dan ekspor, validasi pelunasan per jenis biaya, pembayaran ganda, pembatalan dan konkurensi pembayaran/absensi. Uji konkurensi dan constraint pada MySQL, bukan hanya SQLite.
 - Frontend: loading/disabled, error dan input preservation, layout responsif, session expiry dan aksesibilitas.
 - Integrasi: dua browser berbeda untuk event real-time, channel tidak sah, disconnect/reconnect, event ganda dan perubahan status sesi. Uji queue/worker/Reverb sungguhan untuk alur end-to-end.
 - Deployment: HTTPS/WSS, restart service, backup/restore dan smoke test.
 
-Urutan: setup → auth → pendaftaran → program/kelas/jadwal → absensi REST → WebSocket → laporan → testing/deployment. Setiap task harus mengikuti PRD dan spesifikasi terkait, lulus pengujian relevan dan memiliki perubahan terdokumentasi. Detail acceptance criteria per task ada di TASKS.md.
+Urutan: setup → auth → pendaftaran → mata pelajaran/program/kelas/jadwal/kepesertaan → billing dan payment REST → absensi REST dengan validasi pelunasan → WebSocket → kuitansi dan laporan kehadiran/keuangan → testing/deployment. Setiap task harus mengikuti PRD dan spesifikasi terkait, lulus pengujian relevan dan memiliki perubahan terdokumentasi. Detail acceptance criteria per task ada di TASKS.md.
 
 ## 14. Keputusan terbuka dan dokumen lanjutan
 
@@ -239,6 +253,6 @@ Urutan: setup → auth → pendaftaran → program/kelas/jadwal → absensi REST
 | Brand, komponen dan loading visual | DESIGN_SYSTEM.md |
 | Aturan coding agent dan skill | AGENTS.md dan .agents/skills/ |
 | Task, dependensi dan kriteria lulus | TASKS.md |
-| Field pendaftaran/profil, batas keterlambatan, status pendaftaran pra-aktivasi, distribusi token, recovery password, retensi dan beban | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
+| Field pendaftaran/profil, batas keterlambatan, status pendaftaran pra-aktivasi, distribusi token, recovery password, retensi, beban, cakupan tagihan/paket dan kuitansi | Keputusan terbuka PRD; selesaikan sebelum implementasi terkait |
 
 Dokumen ini tidak menggantikan PRD. Usulan teknis (origin, prefix API, struktur folder, nama event/channel, penyimpanan token dan snapshot) perlu ditinjau sebelum dijadikan kontrak final. Jika terdapat konflik, catat dan selesaikan bersama pemilik produk sebelum melanjutkan. Jangan mengarang keputusan produk yang belum disepakati.
