@@ -3,7 +3,7 @@
 | Metadata | Nilai |
 |---|---|
 | Produk | Bimbel Management System (nama sementara) |
-| Versi | 1.0 |
+| Versi | 1.1 |
 | Status | Acuan MVP — menunggu peninjauan keputusan terbuka |
 | Platform | Aplikasi web responsif |
 | Model sistem | Single-tenant |
@@ -214,6 +214,7 @@ Total: 37 kebutuhan fungsional (5 Guest + 9 Siswa + 17 Admin + 6 Real-time).
 | ID | Aspek | Ketentuan |
 |---|---|---|
 | NFR-01 | Responsivitas | Alur utama berfungsi pada smartphone, tablet dan desktop |
+| NFR-13 | Pencegahan multiple submission | Tombol yang memicu request harus menampilkan loading indicator dan dinonaktifkan selama request berlangsung untuk mencegah pengiriman berulang. Backend tetap wajib mencegah duplikasi data. |
 | NFR-02 | Keamanan autentikasi | Laravel Sanctum; konfigurasi session/cookie dan CSRF yang aman untuk browser |
 | NFR-03 | Otorisasi | Terapkan role, kepemilikan data dan akses private channel pada backend |
 | NFR-04 | Integritas data | Constraint database dan transaksi mencegah duplikasi serta kondisi tidak konsisten |
@@ -225,6 +226,22 @@ Total: 37 kebutuhan fungsional (5 Guest + 9 Siswa + 17 Admin + 6 Real-time).
 | NFR-10 | Lokalisasi | UI bahasa Indonesia dan penyajian waktu Asia/Jakarta; timestamp server konsisten |
 | NFR-11 | Perlindungan data | Hash password, lindungi secrets, gunakan HTTPS di produksi dan pelihara backup |
 | NFR-12 | Aksesibilitas | Input berlabel, navigasi keyboard, fokus terlihat dan kontras terbaca |
+
+### Standar Interaksi Asynchronous
+
+- Tombol yang memicu request asynchronous wajib
+  menampilkan loading indicator.
+- Tombol dinonaktifkan selama request berlangsung.
+- Mencegah pengiriman request berulang akibat spam klik.
+- Loading state berakhir setelah request berhasil
+  atau gagal, tanpa delay buatan.
+- Menampilkan feedback keberhasilan atau kegagalan.
+- Tombol dapat digunakan kembali ketika request gagal.
+- Data input tetap dipertahankan jika request gagal.
+- Backend wajib mencegah duplikasi transaksi meskipun
+  validasi frontend dilewati.
+- Navigasi biasa tidak wajib menggunakan loading
+  indicator apabila tidak memerlukan proses asynchronous.
 
 ## 7. Teknologi dan Batasan Teknis
 
@@ -265,7 +282,7 @@ Gunakan aplikasi backend/ dan frontend/ terpisah dalam satu repository. Halaman 
 | AC-14 | FR-RT01–06, NFR-09 | Saat WebSocket tidak tersedia, absensi tetap berhasil melalui API; koneksi ulang memulihkan kondisi terkini tanpa jumlah duplikat |
 | AC-15 | NFR-01, NFR-07, NFR-12 | Alur pendaftaran, login, absensi dan administrasi dapat digunakan di mobile dan desktop dengan formulir yang aksesibel |
 | AC-16 | FR-S01, FR-S07–08, FR-A01, FR-A13–14 | Dashboard menampilkan data terotorisasi; perubahan profil dan lembaga tersimpan; perubahan password memerlukan validasi yang sesuai |
-
+| AC-17 | NFR-13 | Tombol menampilkan loading indicator dan dinonaktifkan selama request berlangsung. Klik berulang tidak menghasilkan duplikasi data. Jika request gagal, tombol kembali aktif dan input pengguna tetap dipertahankan. |
 ## 9. Keputusan Terbuka Sebelum Implementasi Terkait
 
 | ID | Keputusan | Status |
