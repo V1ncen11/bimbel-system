@@ -45,6 +45,14 @@ Queue worker:
 & "$phpDir\php.exe" artisan queue:work database --queue=default --sleep=1 --tries=1 --timeout=30
 ```
 
+Bootstrap admin dilakukan manual dan tidak menyimpan credential tetap pada source atau seeder:
+
+```powershell
+& "$phpDir\php.exe" artisan admin:bootstrap admin@example.invalid "Nama Admin"
+```
+
+Perintah tersebut membuat password sementara acak, menyimpannya sebagai hash, menetapkan expiry 24 jam dan kewajiban ganti password, lalu menampilkan password hanya sekali pada console. Jangan menyalin password ke log atau repository.
+
 Untuk mengirim signal teknis minimal ke private channel setelah transaksi commit, gunakan user development yang sudah terverifikasi:
 
 ```powershell

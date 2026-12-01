@@ -405,6 +405,8 @@ Nomor induk/invoice/kuitansi dibuat server dengan identifier unik (misalnya ULID
 7. attendance_session_logs, attendances, attendance_logs, payment_logs.
 8. Tabel pendukung Laravel sesuai konfigurasi.
 
+Dalam pembagian task saat ini, AUTH-001 memiliki migration dan model `users`, `programs`, `students`, dan `registrations`. ACADEMIC-001 dimulai dari `subjects` dan relasi akademik setelah AUTH-001, sehingga tidak membuat ulang tabel `programs`.
+
 Seeder hanya data dummy untuk development/testing. Admin awal dibuat melalui perintah/setup aman; tidak commit password asli. Jangan jalankan migrate:fresh pada database berisi data nyata. Backup dan uji restore sebelum perubahan produksi.
 
 ## 8. Pengujian integritas wajib
