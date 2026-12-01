@@ -1,4 +1,4 @@
-# Nuxt Minimal Starter
+# Bimbel Management Frontend
 
 Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
 
@@ -21,6 +21,21 @@ bun install
 ```
 
 ## Development Server
+
+Gunakan script PowerShell berikut untuk menjalankan Nuxt dengan Node.js 24.22.3 tanpa mengubah PATH global:
+
+```powershell
+Set-Location D:\laragon\www\bimbel-system\frontend
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev.ps1
+```
+
+Argumen Nuxt dapat diteruskan bila diperlukan, misalnya:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev.ps1 --host 127.0.0.1 --port 3200
+```
+
+`-ExecutionPolicy Bypass` hanya berlaku pada proses PowerShell tersebut dan tidak mengubah policy global. Script memvalidasi runtime Node.js dan memakai PATH hanya untuk proses tersebut.
 
 Start the development server on `http://localhost:3000`:
 
