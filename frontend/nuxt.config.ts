@@ -7,7 +7,11 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
     public: {
-      apiBaseUrl: 'http://localhost:8001'
+      apiBaseUrl: 'http://localhost:8001',
+      reverbAppKey: '',
+      reverbHost: 'localhost',
+      reverbPort: 8080,
+      reverbScheme: 'http'
     }
   },
   vite: {

@@ -8,11 +8,19 @@ Konfigurasi ini berlaku untuk development lokal dan tidak menyimpan credential d
 | Backend Laravel | `http://localhost:8001` |
 | API prefix | `http://localhost:8001/api/v1` |
 | CSRF cookie | `http://localhost:8001/sanctum/csrf-cookie` |
+| Broadcast auth | `http://localhost:8001/broadcasting/auth` |
+| Reverb WebSocket | `ws://localhost:8080/app/{REVERB_APP_KEY}` |
 | MySQL | `127.0.0.1:3306` |
 
 Frontend memakai `NUXT_PUBLIC_API_BASE_URL=http://localhost:8001`. Nilai ini bersifat public dan bukan secret. Client API selalu memakai `credentials: include`, meminta cookie CSRF sebelum mutasi, mengirim `X-XSRF-TOKEN`, dan memiliki timeout serta klasifikasi error network, timeout, validation, dan server.
 
+Echo client-only memakai `laravel-echo` dan `pusher-js` untuk Reverb. `NUXT_PUBLIC_REVERB_APP_KEY`, host, port, dan scheme boleh tersedia pada public runtime config; `REVERB_APP_SECRET` hanya berada di backend `.env` dan tidak pernah dikirim ke frontend. Channel yang digunakan adalah private `account.{userId}` dan hanya pemilik session yang dapat melakukan authorization.
+
 Backend mengizinkan hanya origin `http://localhost:3200` untuk CORS credentialed request. `SANCTUM_STATEFUL_DOMAINS` memakai `localhost:3200`, sedangkan cookie session memakai domain `localhost`, `SameSite=Lax`, dan `Secure=false` khusus HTTP development. Jangan menggunakan wildcard origin untuk request dengan credential.
+
+Reverb memakai allowlist host eksplisit `localhost` melalui `REVERB_ALLOWED_ORIGINS`. Reverb 1.14.0 mencocokkan host hasil parsing origin, sedangkan CORS HTTP tetap memakai origin lengkap. Bind socket server menggunakan `127.0.0.1` karena ReactPHP memerlukan alamat IP; client tetap terhubung ke `ws://localhost:8080`.
+
+Queue memakai driver database pada `bimbel_dev`. Event broadcast mengimplementasikan `ShouldDispatchAfterCommit`, payload hanya berisi `event_id`, dan REST/MySQL tetap menjadi sumber kebenaran.
 
 ## Menjalankan
 
@@ -24,6 +32,26 @@ $env:Path = "$phpDir;D:\laragon\bin\composer;$env:Path"
 Set-Location D:\laragon\www\bimbel-system\backend
 & "$phpDir\php.exe" artisan serve --host localhost --port 8001
 ```
+
+Reverb:
+
+```powershell
+& "$phpDir\php.exe" artisan reverb:start --host 127.0.0.1 --port 8080
+```
+
+Queue worker:
+
+```powershell
+& "$phpDir\php.exe" artisan queue:work database --queue=default --sleep=1 --tries=1 --timeout=30
+```
+
+Untuk mengirim signal teknis minimal ke private channel setelah transaksi commit, gunakan user development yang sudah terverifikasi:
+
+```powershell
+& "$phpDir\php.exe" artisan realtime:emit <user-id> --event-id=setup006-check
+```
+
+Perintah tersebut bukan endpoint publik dan tidak membawa credential, nominal, email, nama, biodata, atau token.
 
 Frontend dengan runtime Node.js khusus project:
 
