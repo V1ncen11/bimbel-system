@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountAccess;
+use App\Http\Middleware\EnsureActiveAccount;
+use App\Http\Middleware\EnsurePasswordChanged;
+use App\Http\Middleware\EnsureUserRole;
 use App\Support\ApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -22,6 +26,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->alias([
+            'account.access' => EnsureAccountAccess::class,
+            'account.active' => EnsureActiveAccount::class,
+            'password.changed' => EnsurePasswordChanged::class,
+            'role' => EnsureUserRole::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

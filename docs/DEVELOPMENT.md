@@ -18,6 +18,8 @@ Echo client-only memakai `laravel-echo` dan `pusher-js` untuk Reverb. `NUXT_PUBL
 
 Backend mengizinkan hanya origin `http://localhost:3200` untuk CORS credentialed request. `SANCTUM_STATEFUL_DOMAINS` memakai `localhost:3200`, sedangkan cookie session memakai domain `localhost`, `SameSite=Lax`, dan `Secure=false` khusus HTTP development. Jangan menggunakan wildcard origin untuk request dengan credential.
 
+Autentikasi web menggunakan Sanctum session cookie, bukan JWT atau personal access token. Alur browser: GET `/sanctum/csrf-cookie`, simpan cookie browser, lalu kirim `X-XSRF-TOKEN` pada mutasi. Endpoint AUTH-002 adalah `POST /api/v1/login`, `GET /api/v1/me`, `POST /api/v1/logout`, dan `PUT /api/v1/password`. Login memakai limiter `login` maksimal lima percobaan per menit per email/IP; pesan credential salah tetap generic. Akun pending/rejected hanya memperoleh session terbatas, akun inactive ditolak, dan akun dengan password sementara wajib menggantinya sebelum fitur utama. Perubahan password menghapus session database lain milik akun, mempertahankan session aktif, mengganti flag sementara, dan meregenerasi session.
+
 Reverb memakai allowlist host eksplisit `localhost` melalui `REVERB_ALLOWED_ORIGINS`. Reverb 1.14.0 mencocokkan host hasil parsing origin, sedangkan CORS HTTP tetap memakai origin lengkap. Bind socket server menggunakan `127.0.0.1` karena ReactPHP memerlukan alamat IP; client tetap terhubung ke `ws://localhost:8080`.
 
 Queue memakai driver database pada `bimbel_dev`. Event broadcast mengimplementasikan `ShouldDispatchAfterCommit`, payload hanya berisi `event_id`, dan REST/MySQL tetap menjadi sumber kebenaran.
@@ -74,3 +76,5 @@ Pemeriksaan dasar:
 Invoke-WebRequest http://localhost:8001/api/v1/health
 Invoke-WebRequest http://localhost:8001/sanctum/csrf-cookie
 ```
+
+Contoh pemeriksaan autentikasi harus memakai cookie jar yang sama untuk CSRF, login, dan request berikutnya. Jangan menyimpan cookie session, password, atau token CSRF ke source control.
